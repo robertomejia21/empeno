@@ -4,6 +4,8 @@ import { registrarVenta } from "@/lib/actions";
 import { formatMXN, formatFecha, hoyISO } from "@/lib/format";
 import { Card, CardHeader, PageHeader, EmptyState, Badge } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/actions-ui";
+import { CopiarLinkTienda } from "@/components/CopiarLinkTienda";
+import { APP_URL } from "@/lib/negocio";
 import { CircleCheck, Package, Receipt, ShoppingCart, Tag, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -28,6 +30,7 @@ export default async function VentasPage() {
       <PageHeader
         title="Punto de venta"
         subtitle="Registra la venta de artículos en remate"
+        action={<CopiarLinkTienda url={`${APP_URL.replace(/\/$/, "")}/tienda`} />}
       />
 
       {/* Resumen */}

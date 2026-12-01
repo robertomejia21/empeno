@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { listarEmpenos, listarPrendasEnVenta, obtenerReglasCalculo, listarPagos } from "@/lib/db/repo";
+import { listarEmpenos, listarPrendasEnVenta, obtenerReglasCalculo, listarPagos, obtenerAjustes } from "@/lib/db/repo";
 import { abonosRefrendoPendiente, protegidoHasta } from "@/lib/abonos";
 import { hoyISO } from "@/lib/format";
 import { calcularLiquidacion } from "@/lib/interes";
@@ -8,7 +8,7 @@ import { formatMXN, formatFecha } from "@/lib/format";
 import { Card, CardHeader, PageHeader, EmptyState, SearchForm } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/actions-ui";
 import { coincideTexto } from "@/lib/buscar";
-import { ArrowRight, Gavel } from "lucide-react";
+import { ArrowRight, Gavel, Globe } from "lucide-react";
 
 export default async function RematesPage({
   searchParams,
@@ -17,11 +17,13 @@ export default async function RematesPage({
 }) {
   const festivos = await obtenerReglasCalculo();
   const { q } = await searchParams;
-  const [empenos, enVenta, pagos] = await Promise.all([
+  const [empenos, enVenta, pagos, ajustes] = await Promise.all([
     listarEmpenos(),
     listarPrendasEnVenta(),
     listarPagos(),
+    obtenerAjustes(),
   ]);
+  const enTienda = enVenta.filter((p) => ajustes.tienda.articulos[p.id]?.visible).length;
   const hoy = hoyISO();
 
   const t = (q ?? "").trim();
@@ -105,6 +107,22 @@ export default async function RematesPage({
               Ir al punto de venta
               <ArrowRight className="h-4 w-4" aria-hidden />
             </Link>
+          </div>
+          <div className="border-t border-border p-5">
+            <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Globe className="h-4 w-4 text-primary" aria-hidden /> Tienda en línea
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              {enTienda} de {enVenta.length} publicados para el público
+            </p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Link href="/remates/tienda" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+                Publicar / ocultar artículos <ArrowRight className="h-4 w-4" aria-hidden />
+              </Link>
+              <a href="/tienda" target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-muted hover:text-foreground">
+                Ver tienda ↗
+              </a>
+            </div>
           </div>
         </Card>
       </div>

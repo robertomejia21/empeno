@@ -55,8 +55,31 @@ export interface DiaFestivo {
   nombre: string;
 }
 
+/** Folio consecutivo de los contratos de empeño (lo define Dirección con contraseña). */
+export interface AjustesFolios {
+  /** Número que llevará el SIGUIENTE contrato de empeño (ej. 2000 → EM-2000). */
+  siguienteEmpeno: number;
+}
+
+/** Cómo se publica un artículo en remate en la tienda en línea pública. */
+export interface ArticuloTienda {
+  visible: boolean;
+  /** Precio de venta al público; null = se usa el avalúo. */
+  precio: number | null;
+  destacado: boolean;
+  /** Texto opcional para el público (si no, se usa la descripción de la prenda). */
+  descripcion: string | null;
+}
+
+export interface AjustesTienda {
+  /** prendaId → publicación en la tienda. Lo que no está aquí NO se muestra. */
+  articulos: Record<string, ArticuloTienda>;
+}
+
 export interface Ajustes {
   direccion: AjustesDireccion;
+  folios: AjustesFolios;
+  tienda: AjustesTienda;
   prestamo: AjustesPrestamo;
   desempeno: AjustesDesempeno;
   horario: AjustesHorario;
@@ -81,7 +104,21 @@ export const AJUSTES_DEFAULT: Ajustes = {
     domingo: { abierto: false, abre: "09:00", cierra: "13:00" },
   },
   festivos: [],
+  // Periodo de pruebas: los contratos arrancan en el 2000.
+  folios: { siguienteEmpeno: 2000 },
+  tienda: { articulos: {} },
 };
+
+/** Folio de empeño con el formato del sistema: 2000 → "EM-2000", 7 → "EM-0007". */
+export function formatoFolioEmpeno(n: number): string {
+  return `EM-${String(Math.max(1, Math.floor(n))).padStart(4, "0")}`;
+}
+
+/** Número de un folio "EM-2000" → 2000 (0 si no trae número). */
+export function numeroDeFolio(folio: string): number {
+  const m = folio.match(/(\d+)$/);
+  return m ? parseInt(m[1], 10) : 0;
+}
 
 /** Reglas que necesita el cálculo de liquidaciones (se leen de los ajustes). */
 export interface ReglasCalculo {

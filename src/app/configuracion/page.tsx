@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 import { getUsuarioActual } from "@/lib/session";
-import { listarProductosInteres, obtenerAjustes } from "@/lib/db/repo";
+import { listarProductosInteres, obtenerAjustes, listarEmpenos } from "@/lib/db/repo";
+import { numeroDeFolio } from "@/lib/ajustesBase";
 import { AjustesConfig } from "./AjustesConfig";
 import { PageHeader, Card, CardHeader } from "@/components/ui";
 import { ProductosInteresConfig } from "./ProductosInteresConfig";
+import { FolioConfig } from "./FolioConfig";
 import {
   EMPRESA,
   UMA_DIARIA_2026,
@@ -25,7 +27,10 @@ export default async function ConfiguracionPage() {
     ...[0, 4].map((n) => tasaPorHistorial(n)),
     { tasa: TASA_ESPECIAL_DIRECCION, nivel: "Especial (solo con autorización de Dirección)", requiereAutorizacion: true },
   ];
-  const [productos, ajustes] = await Promise.all([listarProductosInteres(), obtenerAjustes()]);
+  const [productos, ajustes, empenos] = await Promise.all([listarProductosInteres(), obtenerAjustes(), listarEmpenos()]);
+  // El siguiente folio nunca repite uno ya usado (igual que al crear el contrato).
+  const maxUsado = empenos.reduce((m, e) => Math.max(m, numeroDeFolio(e.folio)), 0);
+  const siguienteFolio = Math.max(ajustes.folios.siguienteEmpeno, maxUsado + 1);
 
   return (
     <div>
@@ -34,6 +39,8 @@ export default async function ConfiguracionPage() {
       <AjustesConfig ajustes={ajustes} editable={actual.rol === "admin"} />
 
       <div className="mt-6 grid gap-6 md:grid-cols-2 2xl:grid-cols-4">
+        <FolioConfig siguiente={siguienteFolio} editable={actual.rol === "admin"} />
+
         <Card>
           <CardHeader title="Datos de la empresa" />
           <dl className="space-y-3 p-5 text-sm">

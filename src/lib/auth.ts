@@ -119,6 +119,8 @@ const PERMISOS: Record<RolUsuario, string[] | "*"> = {
 export function puedeAcceder(rol: RolUsuario, href: string): boolean {
   // La Oficina Virtual es exclusiva del invitado (su tablero de inicio).
   if (href.startsWith("/oficina")) return rol === "invitado";
+  // Contabilidad (montos para el SAT): exclusiva de Dirección General / administradores.
+  if (href.startsWith("/contabilidad")) return rol === "admin";
   // La gestión de usuarios es exclusiva de Dirección General.
   if (href.startsWith("/usuarios")) return rol === "admin";
   // La configuración del sistema: Dirección General y Gerente.

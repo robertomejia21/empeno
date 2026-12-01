@@ -31,13 +31,16 @@ import type {
 } from "@/lib/types";
 import { getStore, nuevoId, siguienteFolio } from "@/lib/db/store";
 import { calcularVencimiento, calcularLiquidacion, requiereAutorizacionTasa, prestamoSugeridoPorRegla, TASA_MINIMA_LIBRE, IVA_FIJO, tasaEfectiva, diasGraciaSugeridos, cargosPeriodo, moratoriosSugeridos } from "@/lib/interes";
-import { supabaseConfigured, getServerSupabase } from "@/lib/supabase/server";
+import { supabaseConfigured, getServerSupabase, getAuthSupabase } from "@/lib/supabase/server";
+import { verifyPassword } from "@/lib/password";
+import { puedeAcceder } from "@/lib/auth";
 import { bitacoraAuto } from "@/lib/bitacora";
 import { listarPagos, listarPrendas, listarPagosEmpeno } from "@/lib/db/repo";
 import { abonosRefrendoPendiente, aplicarAbono, pendientePorConcepto, protegidoHasta } from "@/lib/abonos";
 import { calcularReporteSemanal, textoReporte } from "@/lib/reporteSemanal";
 import { obtenerEmpeno, obtenerPrenda, listarEmpenos, listarMovimientos, listarVentas, contarRefrendos, listarCitasGps, obtenerCotizacion, obtenerAjustes, obtenerReglasCalculo } from "@/lib/db/repo";
-import type { Ajustes, ClaveAjuste, DiaFestivo } from "@/lib/ajustesBase";
+import type { Ajustes, ClaveAjuste, DiaFestivo, ArticuloTienda } from "@/lib/ajustesBase";
+import { formatoFolioEmpeno, numeroDeFolio } from "@/lib/ajustesBase";
 import { festivosMexicoConNombre } from "@/lib/diasInhabiles";
 import { enviarWhatsApp, enviarWhatsAppMedia } from "@/lib/whatsapp";
 import { formatearNumeroMX, telefonoParaGuardar } from "@/lib/telefono";
@@ -155,6 +158,27 @@ async function registrarMovimientoCaja(datos: {
       })
     );
   }
+}
+
+/**
+ * Número del siguiente contrato de empeño: el definido en Configuración
+ * (ajuste "folios"), sin chocar nunca con un folio ya usado.
+ */
+async function siguienteNumeroFolioEmpeno(): Promise<number> {
+  const { folios } = await obtenerAjustes();
+  let maxUsado = 0;
+  if (supabaseConfigured) {
+    const { data } = await getServerSupabase().from("empenos").select("folio");
+    for (const r of data ?? []) maxUsado = Math.max(maxUsado, numeroDeFolio(String(r.folio ?? "")));
+  } else {
+    for (const e of getStore().empenos) maxUsado = Math.max(maxUsado, numeroDeFolio(e.folio));
+  }
+  return Math.max(folios.siguienteEmpeno, maxUsado + 1);
+}
+
+/** Tras crear el contrato con el folio `n`, el siguiente será n + 1. */
+async function confirmarFolioEmpeno(n: number) {
+  await escribirAjuste("folios", { siguienteEmpeno: n + 1 });
 }
 
 /** Registra la salida de caja del préstamo (dividida por tope antilavado). */
@@ -462,11 +486,13 @@ export async function crearEmpeno(form: FormData) {
 
   let empenoId: string;
 
+  const numFolio = await siguienteNumeroFolioEmpeno();
   if (supabaseConfigured) {
     const sb = getServerSupabase();
     const { data, error } = await sb
       .from("empenos")
       .insert({
+        folio: formatoFolioEmpeno(numFolio),
         cliente_id: clienteId,
         prenda_id: prendaId,
         monto_prestado: montoPrestado,
@@ -489,6 +515,7 @@ export async function crearEmpeno(form: FormData) {
       .single();
     if (error) throw error;
     empenoId = data.id;
+    await confirmarFolioEmpeno(numFolio);
     await sb.from("prendas").update({ estado: "empenada" }).eq("id", prendaId);
     if (!especial) {
       await registrarSalidaPrestamo(empenoId, data.folio, montoPrestado);
@@ -499,7 +526,7 @@ export async function crearEmpeno(form: FormData) {
     const store = getStore();
     const empeno: Empeno = {
       id: nuevoId("e"),
-      folio: siguienteFolio(store.empenos, "EM"),
+      folio: formatoFolioEmpeno(numFolio),
       clienteId,
       prendaId,
       montoPrestado,
@@ -523,6 +550,7 @@ export async function crearEmpeno(form: FormData) {
       creadoEn: new Date().toISOString(),
     };
     store.empenos.push(empeno);
+    await confirmarFolioEmpeno(numFolio);
     const prenda = store.prendas.find((p) => p.id === prendaId);
     if (prenda) prenda.estado = "empenada";
     if (!especial) {
@@ -1065,10 +1093,12 @@ export async function crearEmpenoGuiado(
       .single();
     if (ep) throw ep;
 
-    // 3) Empeño
+    // 3) Empeño (folio consecutivo definido en Configuración)
+    const numFolio = await siguienteNumeroFolioEmpeno();
     const { data: e, error: ee } = await sb
       .from("empenos")
       .insert({
+        folio: formatoFolioEmpeno(numFolio),
         cliente_id: clienteId,
         prenda_id: p.id,
         monto_prestado: data.montoPrestado,
@@ -1089,6 +1119,7 @@ export async function crearEmpenoGuiado(
       .select("id, folio")
       .single();
     if (ee) throw ee;
+    await confirmarFolioEmpeno(numFolio);
 
     if (especial) {
       await solicitarAutorizacion({
@@ -1193,9 +1224,10 @@ export async function crearEmpenoGuiado(
   };
   store.prendas.push(prenda);
 
+  const numFolio = await siguienteNumeroFolioEmpeno();
   const empeno: Empeno = {
     id: nuevoId("e"),
-    folio: siguienteFolio(store.empenos, "EM"),
+    folio: formatoFolioEmpeno(numFolio),
     clienteId,
     prendaId: prenda.id,
     montoPrestado: data.montoPrestado,
@@ -1219,6 +1251,7 @@ export async function crearEmpenoGuiado(
     creadoEn: ts,
   };
   store.empenos.push(empeno);
+  await confirmarFolioEmpeno(numFolio);
   if (especial) {
     await solicitarAutorizacion({
       tipo: "interes_especial",
@@ -2593,10 +2626,17 @@ const SQL_AJUSTES_AYUDA =
 
 async function guardarAjuste<K extends ClaveAjuste>(clave: K, valor: Ajustes[K]) {
   const u = await soloDireccion();
+  await escribirAjuste(clave, valor, u.nombre);
+  await bitacoraAuto("Ajustes actualizados", clave, null);
+  revalidatePath("/", "layout");
+}
+
+/** Escribe un ajuste SIN validar el rol (quien llama ya lo validó). */
+async function escribirAjuste<K extends ClaveAjuste>(clave: K, valor: Ajustes[K], por: string | null = null) {
   if (supabaseConfigured) {
     const { error } = await getServerSupabase()
       .from("ajustes")
-      .upsert({ clave, valor, actualizado_en: new Date().toISOString(), actualizado_por: u.nombre });
+      .upsert({ clave, valor, actualizado_en: new Date().toISOString(), actualizado_por: por });
     if (error) {
       if (/ajustes/i.test(error.message) && /(not exist|schema cache|not find)/i.test(error.message)) {
         throw new Error(SQL_AJUSTES_AYUDA);
@@ -2606,8 +2646,6 @@ async function guardarAjuste<K extends ClaveAjuste>(clave: K, valor: Ajustes[K])
   } else {
     getStore().ajustes[clave] = structuredClone(valor);
   }
-  await bitacoraAuto("Ajustes actualizados", clave, null);
-  revalidatePath("/", "layout");
 }
 
 export async function guardarAjustesDireccion(form: FormData) {
@@ -2784,4 +2822,91 @@ export async function preguntarCotizador(pregunta: string): Promise<{ ok: boolea
   }
   const { responderCotizacion } = await import("@/lib/cotizadorIA");
   return { ok: true, respuesta: await responderCotizacion(q) };
+}
+
+// ----------------- FOLIO DE CONTRATOS (con contraseña de Dirección) -----------------
+
+/** Confirma la contraseña del usuario admin en sesión (Supabase Auth o tabla `usuarios`). */
+async function verificarPasswordAdmin(password: string): Promise<boolean> {
+  const u = await getUsuarioActual();
+  if (!u || u.rol !== "admin" || !password) return false;
+  if (!supabaseConfigured) {
+    // Modo demo local sin BD: no hay contra qué validar.
+    return process.env.NODE_ENV !== "production" && !u.esSesionReal;
+  }
+  const sb = getServerSupabase();
+  const { data: fila } = await sb.from("usuarios").select("email, password_hash").eq("id", u.uid).maybeSingle();
+  let email = (fila?.email as string | undefined) ?? null;
+  if (!email) {
+    const { data } = await sb.auth.admin.getUserById(u.uid).catch(() => ({ data: { user: null } }));
+    email = data.user?.email ?? null;
+  }
+  if (email) {
+    const { data: auth } = await getAuthSupabase().auth.signInWithPassword({ email, password });
+    if (auth.user) return true;
+  }
+  if (fila?.password_hash) {
+    return verifyPassword(password, fila.password_hash as string);
+  }
+  return false;
+}
+
+export type EstadoFormulario = { ok: boolean; mensaje: string } | null;
+
+/** Define el número del SIGUIENTE contrato de empeño. Requiere la contraseña de Dirección. */
+export async function cambiarFolioEmpeno(_prev: EstadoFormulario, form: FormData): Promise<EstadoFormulario> {
+  const u = await getUsuarioActual();
+  if (!u || u.rol !== "admin") return { ok: false, mensaje: "Solo Dirección General puede cambiar el folio." };
+  const n = Math.floor(num(form, "siguienteEmpeno"));
+  if (!Number.isFinite(n) || n < 1 || n > 99999999) return { ok: false, mensaje: "Captura un número de folio válido." };
+  if (!(await verificarPasswordAdmin(s(form, "password")))) {
+    await bitacoraAuto("Intento fallido de cambio de folio", `Contraseña incorrecta (folio ${n})`, null);
+    return { ok: false, mensaje: "Contraseña de administrador incorrecta." };
+  }
+  // No se puede repetir un folio que ya existe.
+  let maxUsado = 0;
+  if (supabaseConfigured) {
+    const { data } = await getServerSupabase().from("empenos").select("folio");
+    for (const r of data ?? []) maxUsado = Math.max(maxUsado, numeroDeFolio(String(r.folio ?? "")));
+  } else {
+    for (const e of getStore().empenos) maxUsado = Math.max(maxUsado, numeroDeFolio(e.folio));
+  }
+  if (n <= maxUsado) {
+    return {
+      ok: false,
+      mensaje: `Ya existe el contrato ${formatoFolioEmpeno(maxUsado)}. El siguiente folio debe ser ${maxUsado + 1} o mayor (borra primero los contratos de prueba si quieres reiniciar).`,
+    };
+  }
+  const anterior = (await obtenerAjustes()).folios.siguienteEmpeno;
+  await escribirAjuste("folios", { siguienteEmpeno: n }, u.nombre);
+  await bitacoraAuto("Folio de contratos actualizado", `Siguiente folio: ${formatoFolioEmpeno(anterior)} → ${formatoFolioEmpeno(n)}`, null);
+  revalidatePath("/configuracion");
+  return { ok: true, mensaje: `Listo. El siguiente contrato será ${formatoFolioEmpeno(n)}.` };
+}
+
+// ----------------- TIENDA EN LÍNEA (artículos en remate) -----------------
+
+/** Publica / oculta un artículo en remate en la tienda pública, con su precio al público. */
+export async function guardarArticuloTienda(prendaId: string, form: FormData) {
+  const u = await getUsuarioActual();
+  if (!u || u.rol === "invitado") return;
+  if (!puedeAcceder(u.rol, "/remates/tienda")) throw new Error("No autorizado.");
+  const prenda = await obtenerPrenda(prendaId);
+  if (!prenda) throw new Error("Artículo no encontrado.");
+  const precio = num(form, "precio");
+  const articulo: ArticuloTienda = {
+    visible: form.get("visible") === "on",
+    precio: precio > 0 ? round2(precio) : null,
+    destacado: form.get("destacado") === "on",
+    descripcion: sn(form, "descripcion"),
+  };
+  const { tienda } = await obtenerAjustes();
+  const previo = tienda.articulos[prendaId];
+  await escribirAjuste("tienda", { articulos: { ...tienda.articulos, [prendaId]: articulo } }, u.nombre);
+  if (!previo || previo.visible !== articulo.visible) {
+    await bitacoraAuto(articulo.visible ? "Artículo publicado en tienda" : "Artículo retirado de tienda", prenda.descripcion, prenda.folio);
+  }
+  revalidatePath("/remates/tienda");
+  revalidatePath("/remates");
+  revalidatePath("/tienda");
 }

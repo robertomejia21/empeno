@@ -29,7 +29,12 @@ export default async function ClientesPage({
       <PageHeader
         title="Clientes"
         subtitle={t ? `${clientes.length} resultado(s) para "${q}"` : `${clientes.length} registrados`}
-        action={<LinkButton href="/clientes/nuevo">+ Nuevo cliente</LinkButton>}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <LinkButton href="/clientes/destacados" variante="secondary">Clientes destacados</LinkButton>
+            <LinkButton href="/clientes/nuevo">+ Nuevo cliente</LinkButton>
+          </div>
+        }
       />
       <ResumenChips
         items={[

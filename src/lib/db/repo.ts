@@ -419,7 +419,10 @@ export async function listarBitacora(limite = 200): Promise<Bitacora[]> {
  * que el sistema siga funcionando.
  */
 export async function obtenerAjustes(): Promise<Ajustes> {
-  if (!supabaseConfigured) return structuredClone(getStore().ajustes);
+  if (!supabaseConfigured) {
+    const a = getStore().ajustes;
+    return structuredClone({ ...AJUSTES_DEFAULT, ...a });
+  }
 
   const { data, error } = await getServerSupabase().from("ajustes").select("clave, valor");
   if (error) {
@@ -432,8 +435,12 @@ export async function obtenerAjustes(): Promise<Ajustes> {
   const festivos = porClave.get("festivos");
   const desempeno = porClave.get("desempeno") as Partial<typeof AJUSTES_DEFAULT.desempeno> | undefined;
   const horario = porClave.get("horario") as Partial<typeof AJUSTES_DEFAULT.horario> | undefined;
+  const folios = porClave.get("folios") as Partial<typeof AJUSTES_DEFAULT.folios> | undefined;
+  const tienda = porClave.get("tienda") as Partial<typeof AJUSTES_DEFAULT.tienda> | undefined;
   const H = AJUSTES_DEFAULT.horario;
   return {
+    folios: { ...AJUSTES_DEFAULT.folios, ...(folios ?? {}) },
+    tienda: { articulos: { ...(tienda?.articulos ?? {}) } },
     horario: {
       lunesViernes: { ...H.lunesViernes, ...(horario?.lunesViernes ?? {}) },
       sabado: { ...H.sabado, ...(horario?.sabado ?? {}) },

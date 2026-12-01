@@ -40,6 +40,7 @@ function SelectorPeriodoInterno({
   navegar,
   etiqueta = "Periodo",
   className = "",
+  atajos: atajosProp,
 }: {
   desde?: string;
   hasta?: string;
@@ -48,8 +49,10 @@ function SelectorPeriodoInterno({
   navegar?: { paramDesde: string; paramHasta: string };
   etiqueta?: string;
   className?: string;
+  /** Atajos propios (ej. meses fiscales); por defecto semana/mes. */
+  atajos?: { clave: string; label: string; desde: string; hasta: string }[];
 }) {
-  const atajos = useMemo(() => atajosPeriodo(), []);
+  const atajos = useMemo(() => atajosProp ?? atajosPeriodo(), [atajosProp]);
   const claveInicial = (() => {
     if (!desdeInicial && !hastaInicial) return incluirTodo ? "todo" : atajos[0].clave;
     const a = atajos.find((x) => x.desde === desdeInicial && x.hasta === hastaInicial);

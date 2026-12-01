@@ -9,6 +9,9 @@ import {
   ClipboardList,
   CreditCard,
   Gavel,
+  Globe,
+  Landmark,
+  Trophy,
   HandCoins,
   KeyRound,
   LayoutDashboard,
@@ -56,6 +59,7 @@ export const navGroups: NavGroup[] = [
       // Oculto temporalmente (la ruta /prendas sigue activa):
       // { href: "/prendas", label: "Comprar", icon: ShoppingBag },
       { href: "/clientes", label: "Clientes", icon: Users },
+      { href: "/clientes/destacados", label: "Clientes destacados", icon: Trophy },
       { href: "/recordatorios", label: "Recordatorios", icon: Bell },
       { href: "/conversaciones", label: "Conversaciones", icon: MessagesSquare },
       { href: "/buscar", label: "Buscar", icon: Search },
@@ -65,6 +69,7 @@ export const navGroups: NavGroup[] = [
     titulo: "Punto de venta",
     items: [
       { href: "/remates", label: "Remates", icon: Gavel },
+      { href: "/remates/tienda", label: "Tienda en línea", icon: Globe },
       { href: "/ventas", label: "Ventas", icon: ShoppingCart },
       { href: "/compras", label: "Compra directa", icon: PackagePlus },
       { href: "/apartados", label: "Apartados", icon: Tag },
@@ -78,6 +83,7 @@ export const navGroups: NavGroup[] = [
       { href: "/vencimientos", label: "Vencimientos", icon: CalendarClock },
       { href: "/cobranza", label: "Cobranza", icon: CreditCard },
       { href: "/reportes", label: "Reportes", icon: TrendingUp },
+      { href: "/contabilidad", label: "Contabilidad (SAT)", icon: Landmark },
     ],
   },
   {

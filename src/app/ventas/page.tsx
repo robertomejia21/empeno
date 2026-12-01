@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { listarPrendasEnVenta, listarVentas, listarPrendas } from "@/lib/db/repo";
+import { listarPrendasEnVenta, listarVentas, listarPrendas, obtenerAjustes } from "@/lib/db/repo";
+import { SwitchTienda } from "@/components/SwitchTienda";
+import { getUsuarioActual } from "@/lib/session";
+import { puedeAcceder } from "@/lib/auth";
 import { registrarVenta } from "@/lib/actions";
 import { formatMXN, formatFecha, hoyISO } from "@/lib/format";
 import { Card, CardHeader, PageHeader, EmptyState, Badge } from "@/components/ui";
@@ -13,11 +16,15 @@ const inputCls =
   "w-full rounded-lg border border-border bg-surface-2 px-2.5 py-2 text-sm outline-none transition focus:border-primary-2 focus:bg-surface focus:ring-2 focus:ring-primary-2/20";
 
 export default async function VentasPage() {
-  const [enVenta, ventas, prendas] = await Promise.all([
+  const [enVenta, ventas, prendas, ajustes, usuario] = await Promise.all([
     listarPrendasEnVenta(),
     listarVentas(),
     listarPrendas(),
+    obtenerAjustes(),
+    getUsuarioActual(),
   ]);
+  const tienda = ajustes.tienda.articulos;
+  const puedePublicar = !!usuario && usuario.rol !== "invitado" && puedeAcceder(usuario.rol, "/remates/tienda");
 
   const prendaDe = (id: string) => prendas.find((p) => p.id === id);
   const totalVendido = ventas.reduce((s, v) => s + v.precio, 0);
@@ -29,7 +36,7 @@ export default async function VentasPage() {
     <div>
       <PageHeader
         title="Punto de venta"
-        subtitle="Registra la venta de artículos en remate"
+        subtitle="Registra la venta de artículos en remate · el switch publica u oculta cada artículo en la tienda en línea"
         action={<CopiarLinkTienda url={`${APP_URL.replace(/\/$/, "")}/tienda`} />}
       />
 
@@ -88,6 +95,13 @@ export default async function VentasPage() {
                         {p.folio} · avalúo {formatMXN(p.valorAvaluo)}
                       </p>
 
+                      <div className="mt-3">
+                        <SwitchTienda prendaId={p.id} visible={!!tienda[p.id]?.visible} editable={puedePublicar} />
+                        {tienda[p.id]?.precio ? (
+                          <p className="mt-1 text-[11px] text-muted">Precio en tienda: {formatMXN(tienda[p.id].precio)}</p>
+                        ) : null}
+                      </div>
+
                       <div className="mt-3 space-y-2">
                         <label className="block">
                           <span className="mb-1 block text-[11px] font-medium text-muted">Precio de venta</span>
@@ -99,7 +113,7 @@ export default async function VentasPage() {
                               step="0.01"
                               min="0"
                               required
-                              defaultValue={p.valorAvaluo}
+                              defaultValue={tienda[p.id]?.precio ?? p.valorAvaluo}
                               className={`${inputCls} pl-6 text-base font-semibold text-foreground`}
                             />
                           </div>

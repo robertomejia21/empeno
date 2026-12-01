@@ -2910,3 +2910,21 @@ export async function guardarArticuloTienda(prendaId: string, form: FormData) {
   revalidatePath("/remates");
   revalidatePath("/tienda");
 }
+
+/** Switch rápido "Mostrar en tienda" (desde /ventas): solo cambia la visibilidad, conserva precio y descripción. */
+export async function cambiarVisibleTienda(prendaId: string, visible: boolean): Promise<{ ok: boolean; mensaje?: string }> {
+  const u = await getUsuarioActual();
+  if (!u || u.rol === "invitado") return { ok: false, mensaje: "Modo demo: no se guardan cambios." };
+  if (!puedeAcceder(u.rol, "/remates/tienda")) return { ok: false, mensaje: "No autorizado." };
+  const prenda = await obtenerPrenda(prendaId);
+  if (!prenda || prenda.estado !== "en_venta") return { ok: false, mensaje: "El artículo ya no está a la venta." };
+  const { tienda } = await obtenerAjustes();
+  const previo: ArticuloTienda = tienda.articulos[prendaId] ?? { visible: false, precio: null, destacado: false, descripcion: null };
+  await escribirAjuste("tienda", { articulos: { ...tienda.articulos, [prendaId]: { ...previo, visible } } }, u.nombre);
+  await bitacoraAuto(visible ? "Artículo publicado en tienda" : "Artículo retirado de tienda", prenda.descripcion, prenda.folio);
+  revalidatePath("/ventas");
+  revalidatePath("/remates/tienda");
+  revalidatePath("/remates");
+  revalidatePath("/tienda");
+  return { ok: true };
+}

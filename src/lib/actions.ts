@@ -2894,19 +2894,20 @@ export async function guardarArticuloTienda(prendaId: string, form: FormData) {
   const prenda = await obtenerPrenda(prendaId);
   if (!prenda) throw new Error("Artículo no encontrado.");
   const precio = num(form, "precio");
+  const { tienda } = await obtenerAjustes();
+  const previo = tienda.articulos[prendaId];
   const articulo: ArticuloTienda = {
-    visible: form.get("visible") === "on",
+    // Desde /ventas la visibilidad la maneja el switch: el formulario de publicación la conserva.
+    visible: form.get("conservarVisible") === "1" ? (previo?.visible ?? false) : form.get("visible") === "on",
     precio: precio > 0 ? round2(precio) : null,
     destacado: form.get("destacado") === "on",
     descripcion: sn(form, "descripcion"),
   };
-  const { tienda } = await obtenerAjustes();
-  const previo = tienda.articulos[prendaId];
   await escribirAjuste("tienda", { articulos: { ...tienda.articulos, [prendaId]: articulo } }, u.nombre);
   if (!previo || previo.visible !== articulo.visible) {
     await bitacoraAuto(articulo.visible ? "Artículo publicado en tienda" : "Artículo retirado de tienda", prenda.descripcion, prenda.folio);
   }
-  revalidatePath("/remates/tienda");
+  revalidatePath("/ventas");
   revalidatePath("/remates");
   revalidatePath("/tienda");
 }

@@ -116,7 +116,7 @@ export default async function RematesPage({
               {enTienda} de {enVenta.length} publicados para el público
             </p>
             <div className="mt-3 flex flex-wrap gap-3">
-              <Link href="/remates/tienda" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+              <Link href="/ventas" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
                 Publicar / ocultar artículos <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
               <a href="/tienda" target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-muted hover:text-foreground">

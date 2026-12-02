@@ -9,7 +9,6 @@ import {
   ClipboardList,
   CreditCard,
   Gavel,
-  Globe,
   Landmark,
   Trophy,
   HandCoins,
@@ -69,8 +68,7 @@ export const navGroups: NavGroup[] = [
     titulo: "Punto de venta",
     items: [
       { href: "/remates", label: "Remates", icon: Gavel },
-      { href: "/remates/tienda", label: "Tienda en línea", icon: Globe },
-      { href: "/ventas", label: "Ventas", icon: ShoppingCart },
+      { href: "/ventas", label: "Ventas y tienda", icon: ShoppingCart },
       { href: "/compras", label: "Compra directa", icon: PackagePlus },
       { href: "/apartados", label: "Apartados", icon: Tag },
     ],

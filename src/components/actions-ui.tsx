@@ -20,11 +20,13 @@ export function ConfirmSubmit({
   confirmacion,
   variante = "primary",
   className = "",
+  tamano = "md",
 }: {
   children: React.ReactNode;
   confirmacion: string;
   variante?: "primary" | "danger" | "warning" | "secondary";
   className?: string;
+  tamano?: "sm" | "md";
 }) {
   const { pending } = useFormStatus();
   const clases =
@@ -42,7 +44,7 @@ export function ConfirmSubmit({
       onClick={(e) => {
         if (!confirm(confirmacion)) e.preventDefault();
       }}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition disabled:opacity-50 ${clases} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg ${tamano === "sm" ? "px-3 py-1.5 text-xs" : "px-4 py-2 text-sm"} font-medium transition disabled:opacity-50 ${clases} ${className}`}
     >
       {pending ? "Procesando…" : children}
     </button>

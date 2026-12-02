@@ -38,7 +38,8 @@ import { bitacoraAuto } from "@/lib/bitacora";
 import { listarPagos, listarPrendas, listarPagosEmpeno } from "@/lib/db/repo";
 import { abonosRefrendoPendiente, aplicarAbono, pendientePorConcepto, protegidoHasta } from "@/lib/abonos";
 import { calcularReporteSemanal, textoReporte } from "@/lib/reporteSemanal";
-import { obtenerEmpeno, obtenerPrenda, listarEmpenos, listarMovimientos, listarVentas, contarRefrendos, listarCitasGps, obtenerCotizacion, obtenerAjustes, obtenerReglasCalculo } from "@/lib/db/repo";
+import { rowToApartado } from "@/lib/supabase/map";
+import { obtenerEmpeno, obtenerPrenda, obtenerCliente, listarEmpenos, listarMovimientos, listarVentas, contarRefrendos, listarCitasGps, obtenerCotizacion, obtenerAjustes, obtenerReglasCalculo } from "@/lib/db/repo";
 import type { Ajustes, ClaveAjuste, DiaFestivo, ArticuloTienda } from "@/lib/ajustesBase";
 import { formatoFolioEmpeno, numeroDeFolio } from "@/lib/ajustesBase";
 import { festivosMexicoConNombre } from "@/lib/diasInhabiles";
@@ -1489,33 +1490,42 @@ export async function enviarARemate(empenoId: string) {
 }
 
 /** Registra la venta de una prenda en venta. */
-export async function registrarVenta(form: FormData) {
-  if (await esInvitado()) return;
-  const prendaId = s(form, "prendaId");
-  const precio = num(form, "precio");
-  const metodoPago = (s(form, "metodoPago") || "efectivo") as MetodoPago;
+// ----------------- VENTA / APARTADO DESDE /ventas -----------------
+
+export type ResultadoOperacion = { ok: boolean; mensaje?: string; folio?: string };
+
+type DatosComprador = { clienteId: string | null; nombre: string | null; telefono: string | null; email: string | null };
+
+/** Lee al comprador del formulario: cliente registrado (opcional) + nombre/teléfono/correo capturados. */
+async function leerComprador(form: FormData): Promise<DatosComprador> {
   const clienteId = sn(form, "clienteId");
-  const notas = sn(form, "notas");
-
-  const prendaVendida = await obtenerPrenda(prendaId);
-
-  // PLD (art. 32 LFPIORPI): venta de vehículo desde 3,210 UMA no admite efectivo en ninguna proporción.
-  const actividadPLD = actividadPorCategoria(prendaVendida?.categoria);
-  if (actividadPLD) {
-    const ev = evaluarOperacionPLD(actividadPLD, precio, precio, metodoPago === "efectivo");
-    if (ev.efectivoIndebido) {
-      throw new Error(
-        `Por PLD, una venta de vehículo de ${formatMXN(precio)} no puede pagarse en efectivo. Usa transferencia, cheque o tarjeta.`
-      );
-    }
-    if (ev.requiereIdentificacion && !clienteId) {
-      throw new Error("Por PLD, esta venta requiere identificar al comprador: selecciona o registra al cliente.");
+  let nombre = sn(form, "compradorNombre");
+  let telefono = sn(form, "compradorTelefono");
+  const email = sn(form, "compradorEmail");
+  if (clienteId && (!nombre || !telefono)) {
+    const c = await obtenerCliente(clienteId);
+    if (c) {
+      nombre ??= [c.nombre, c.apellidoPaterno, c.apellidoMaterno].filter(Boolean).join(" ");
+      telefono ??= c.telefono;
     }
   }
+  return { clienteId, nombre, telefono: telefono ? telefonoParaGuardar(telefono) : null, email };
+}
 
-  if (prendaVendida && prendaVendida.valorAvaluo > 0 && precio < prendaVendida.valorAvaluo) {
-    const pctDescuento = ((prendaVendida.valorAvaluo - precio) / prendaVendida.valorAvaluo) * 100;
-    if (pctDescuento > DESCUENTO_TOPE_VENTA) {
+/** Fecha de la operación: si es hoy se usa la hora actual; si es otro día, mediodía de ese día. */
+function fechaOperacion(form: FormData): string {
+  const f = s(form, "fecha");
+  if (!f || f === hoyISO()) return new Date().toISOString();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) throw new Error("Fecha inválida.");
+  if (f > hoyISO()) throw new Error("La fecha no puede ser futura.");
+  return new Date(`${f}T12:00:00`).toISOString();
+}
+
+/** Descuentos de más del tope sobre el avalúo requieren Gerencia o Dirección General. */
+async function validarDescuentoVenta(valorAvaluo: number, total: number) {
+  if (valorAvaluo > 0 && total < valorAvaluo) {
+    const pct = ((valorAvaluo - total) / valorAvaluo) * 100;
+    if (pct > DESCUENTO_TOPE_VENTA) {
       const rol = (await getUsuarioActual())?.rol;
       if (rol !== "admin" && rol !== "gerente") {
         throw new Error(
@@ -1524,49 +1534,238 @@ export async function registrarVenta(form: FormData) {
       }
     }
   }
+}
 
+/** Mensaje claro si la base aún no tiene las columnas del comprador. */
+function errorBD(e: { code?: string; message?: string }): Error {
+  if (e.code === "PGRST204" || e.code === "42703" || /column .* does not exist|schema cache/i.test(e.message ?? "")) {
+    return new Error("Falta actualizar la base de datos: corre supabase/ventas_comprador.sql en Supabase → SQL Editor.");
+  }
+  return new Error(e.message ?? "Error de base de datos.");
+}
+
+type DatosVenta = {
+  prendaId: string;
+  comprador: DatosComprador;
+  precioLista: number;
+  descuento: number;
+  total: number;
+  metodoPago: MetodoPago;
+  fecha: string;
+  notas: string | null;
+  vendedor: string | null;
+  apartadoId: string | null;
+};
+
+/** Inserta la venta, marca la prenda vendida y el empeño rematado. Opcionalmente registra la entrada en caja. */
+async function registrarVentaInterna(d: DatosVenta, conCaja: boolean): Promise<string> {
   let folioVenta = "";
   if (supabaseConfigured) {
     const sb = getServerSupabase();
     const { data: v, error } = await sb
       .from("ventas")
-      .insert({ prenda_id: prendaId, cliente_id: clienteId, precio, metodo_pago: metodoPago, notas })
+      .insert({
+        prenda_id: d.prendaId,
+        cliente_id: d.comprador.clienteId,
+        precio: d.total,
+        metodo_pago: d.metodoPago,
+        fecha: d.fecha,
+        notas: d.notas,
+        comprador_nombre: d.comprador.nombre,
+        comprador_telefono: d.comprador.telefono,
+        comprador_email: d.comprador.email,
+        precio_lista: d.precioLista,
+        descuento: d.descuento,
+        vendedor: d.vendedor,
+        apartado_id: d.apartadoId,
+      })
       .select("id, folio")
       .single();
-    if (error) throw error;
+    if (error) throw errorBD(error);
     folioVenta = v.folio;
-    await sb.from("prendas").update({ estado: "vendida" }).eq("id", prendaId);
+    await sb.from("prendas").update({ estado: "vendida" }).eq("id", d.prendaId);
     // Si la prenda venía de un empeño en remate, marcarlo rematado
-    await sb.from("empenos").update({ estado: "rematado" }).eq("prenda_id", prendaId).eq("estado", "en_remate");
+    await sb.from("empenos").update({ estado: "rematado" }).eq("prenda_id", d.prendaId).eq("estado", "en_remate");
   } else {
     const store = getStore();
     const venta: Venta = {
       id: nuevoId("v"),
       folio: siguienteFolio(store.ventas, "VT"),
-      prendaId,
-      clienteId,
-      precio,
-      metodoPago,
-      fecha: new Date().toISOString(),
-      notas,
+      prendaId: d.prendaId,
+      clienteId: d.comprador.clienteId,
+      precio: d.total,
+      metodoPago: d.metodoPago,
+      fecha: d.fecha,
+      notas: d.notas,
       creadoEn: new Date().toISOString(),
+      compradorNombre: d.comprador.nombre,
+      compradorTelefono: d.comprador.telefono,
+      compradorEmail: d.comprador.email,
+      precioLista: d.precioLista,
+      descuento: d.descuento,
+      vendedor: d.vendedor,
+      apartadoId: d.apartadoId,
     };
     store.ventas.push(venta);
     folioVenta = venta.folio;
-    const p = store.prendas.find((x) => x.id === prendaId);
+    const p = store.prendas.find((x) => x.id === d.prendaId);
     if (p) p.estado = "vendida";
-    const e = store.empenos.find((x) => x.prendaId === prendaId && x.estado === "en_remate");
+    const e = store.empenos.find((x) => x.prendaId === d.prendaId && x.estado === "en_remate");
     if (e) e.estado = "rematado";
   }
-  await registrarMovimientoCaja({
-    tipo: "venta", monto: precio, esEntrada: true, concepto: `Venta ${folioVenta}`, referencia: folioVenta,
-  });
-  await bitacoraAuto("Venta registrada", `${precio} MXN`, null);
+  if (conCaja) {
+    await registrarMovimientoCaja({
+      tipo: "venta", monto: d.total, esEntrada: true, concepto: `Venta ${folioVenta}`, referencia: folioVenta,
+    });
+  }
+  await bitacoraAuto("Venta registrada", `${formatMXN(d.total)} · ${d.comprador.nombre ?? "comprador"}`, folioVenta);
   revalidatePath("/ventas");
   revalidatePath("/prendas");
   revalidatePath("/caja");
   revalidatePath("/remates");
   revalidatePath("/tienda"); // la prenda vendida sale del catálogo público
+  return folioVenta;
+}
+
+/** Lee y valida lo común a vender y apartar: prenda a la venta, comprador, precio y descuento. */
+async function leerOperacion(form: FormData) {
+  const prendaId = s(form, "prendaId");
+  const prenda = await obtenerPrenda(prendaId);
+  if (!prenda || prenda.estado !== "en_venta") throw new Error("El artículo ya no está a la venta.");
+  const comprador = await leerComprador(form);
+  if (!comprador.nombre) throw new Error("Captura el nombre del comprador.");
+  const precioLista = round2(num(form, "precioLista"));
+  const descuento = round2(Math.max(0, num(form, "descuento")));
+  if (precioLista <= 0) throw new Error("El precio debe ser mayor a cero.");
+  if (descuento >= precioLista) throw new Error("El descuento no puede ser igual o mayor al precio.");
+  const total = round2(precioLista - descuento);
+  const metodoPago = (s(form, "metodoPago") || "efectivo") as MetodoPago;
+  if (!["efectivo", "tarjeta", "transferencia", "cheque"].includes(metodoPago)) throw new Error("Método de pago inválido.");
+  await validarDescuentoVenta(prenda.valorAvaluo, total);
+
+  // PLD (art. 32 LFPIORPI): venta de vehículo desde 3,210 UMA no admite efectivo en ninguna proporción.
+  const actividadPLD = actividadPorCategoria(prenda.categoria);
+  if (actividadPLD) {
+    const ev = evaluarOperacionPLD(actividadPLD, total, total, metodoPago === "efectivo");
+    if (ev.efectivoIndebido) {
+      throw new Error(`Por PLD, una operación de vehículo de ${formatMXN(total)} no puede pagarse en efectivo. Usa transferencia, cheque o tarjeta.`);
+    }
+    if (ev.requiereIdentificacion && !comprador.clienteId) {
+      throw new Error("Por PLD, esta operación requiere identificar al comprador: selecciona un cliente registrado con su identificación.");
+    }
+  }
+  const u = await getUsuarioActual();
+  return { prenda, comprador, precioLista, descuento, total, metodoPago, fecha: fechaOperacion(form), notas: sn(form, "notas"), vendedor: u?.nombre ?? null };
+}
+
+/** Venta en mostrador con datos del comprador (modal de /ventas). */
+export async function venderArticulo(_prev: ResultadoOperacion | null, form: FormData): Promise<ResultadoOperacion> {
+  if (await esInvitado()) return { ok: false, mensaje: "Modo demo: no se guardan cambios." };
+  try {
+    const op = await leerOperacion(form);
+    const folio = await registrarVentaInterna(
+      {
+        prendaId: op.prenda.id,
+        comprador: op.comprador,
+        precioLista: op.precioLista,
+        descuento: op.descuento,
+        total: op.total,
+        metodoPago: op.metodoPago,
+        fecha: op.fecha,
+        notas: op.notas,
+        vendedor: op.vendedor,
+        apartadoId: null,
+      },
+      true
+    );
+    return { ok: true, folio, mensaje: `Venta ${folio} registrada: ${formatMXN(op.total)} a ${op.comprador.nombre}.` };
+  } catch (e) {
+    return { ok: false, mensaje: e instanceof Error ? e.message : "No se pudo registrar la venta." };
+  }
+}
+
+/** Aparta un artículo con enganche y datos del comprador (modal de /ventas). Se liquida en /apartados. */
+export async function apartarArticulo(_prev: ResultadoOperacion | null, form: FormData): Promise<ResultadoOperacion> {
+  if (await esInvitado()) return { ok: false, mensaje: "Modo demo: no se guardan cambios." };
+  try {
+    const op = await leerOperacion(form);
+    if (!op.comprador.telefono) throw new Error("Para apartar, captura el teléfono del comprador.");
+    const enganche = round2(num(form, "enganche"));
+    if (enganche <= 0) throw new Error("Captura el monto del apartado (enganche).");
+    if (enganche >= op.total) throw new Error("El enganche cubre el total: mejor registra la venta.");
+    const fechaLimite = sn(form, "fechaLimite");
+    if (fechaLimite && (!/^\d{4}-\d{2}-\d{2}$/.test(fechaLimite) || fechaLimite < hoyISO())) {
+      throw new Error("La fecha límite debe ser hoy o posterior.");
+    }
+
+    let folio = "";
+    if (supabaseConfigured) {
+      const sb = getServerSupabase();
+      const { data: a, error } = await sb
+        .from("apartados")
+        .insert({
+          prenda_id: op.prenda.id,
+          cliente_id: op.comprador.clienteId,
+          precio_total: op.total,
+          abonado: enganche,
+          estado: "activo",
+          fecha: op.fecha,
+          notas: op.notas,
+          comprador_nombre: op.comprador.nombre,
+          comprador_telefono: op.comprador.telefono,
+          comprador_email: op.comprador.email,
+          precio_lista: op.precioLista,
+          descuento: op.descuento,
+          metodo_pago: op.metodoPago,
+          fecha_limite: fechaLimite,
+          vendedor: op.vendedor,
+        })
+        .select("folio")
+        .single();
+      if (error) throw errorBD(error);
+      folio = a.folio;
+      await sb.from("prendas").update({ estado: "apartada" }).eq("id", op.prenda.id);
+    } else {
+      const store = getStore();
+      const apartado: Apartado = {
+        id: nuevoId("ap"),
+        folio: siguienteFolio(store.apartados, "AP"),
+        prendaId: op.prenda.id,
+        clienteId: op.comprador.clienteId,
+        precioTotal: op.total,
+        abonado: enganche,
+        estado: "activo",
+        fecha: op.fecha,
+        notas: op.notas,
+        creadoEn: new Date().toISOString(),
+        compradorNombre: op.comprador.nombre,
+        compradorTelefono: op.comprador.telefono,
+        compradorEmail: op.comprador.email,
+        precioLista: op.precioLista,
+        descuento: op.descuento,
+        vendedor: op.vendedor,
+        metodoPago: op.metodoPago,
+        fechaLimite,
+      };
+      store.apartados.push(apartado);
+      folio = apartado.folio;
+      const p = store.prendas.find((x) => x.id === op.prenda.id);
+      if (p) p.estado = "apartada";
+    }
+    await registrarMovimientoCaja({
+      tipo: "abono", monto: enganche, esEntrada: true, concepto: `Enganche apartado ${folio}`, referencia: folio,
+    });
+    await bitacoraAuto("Artículo apartado", `${formatMXN(enganche)} de ${formatMXN(op.total)} · ${op.comprador.nombre}`, folio);
+    revalidatePath("/ventas");
+    revalidatePath("/apartados");
+    revalidatePath("/prendas");
+    revalidatePath("/caja");
+    revalidatePath("/remates");
+    revalidatePath("/tienda"); // el artículo apartado sale del catálogo público
+    return { ok: true, folio, mensaje: `Apartado ${folio}: ${formatMXN(enganche)} de ${formatMXN(op.total)} · ${op.comprador.nombre}.` };
+  } catch (e) {
+    return { ok: false, mensaje: e instanceof Error ? e.message : "No se pudo registrar el apartado." };
+  }
 }
 
 // ----------------- COMPRA DIRECTA -----------------
@@ -1708,6 +1907,14 @@ export async function crearApartado(form: FormData) {
       fecha: new Date().toISOString(),
       notas: sn(form, "notas"),
       creadoEn: new Date().toISOString(),
+      compradorNombre: null,
+      compradorTelefono: null,
+      compradorEmail: null,
+      precioLista: precioTotal,
+      descuento: 0,
+      vendedor: null,
+      metodoPago: null,
+      fechaLimite: null,
     };
     store.apartados.push(apartado);
     folioApartado = apartado.folio;
@@ -1724,38 +1931,67 @@ export async function crearApartado(form: FormData) {
   revalidatePath("/caja");
 }
 
-/** Registra un abono a un apartado; si se completa, se liquida (prenda vendida). */
+/** Registra un abono a un apartado; si se completa, se liquida y queda registrada la venta con el comprador. */
 export async function abonarApartado(id: string, form: FormData) {
   if (await esInvitado()) return;
-  const monto = num(form, "monto");
+  const monto = round2(num(form, "monto"));
+  if (monto <= 0) throw new Error("El abono debe ser mayor a cero.");
+  const metodoPago = (s(form, "metodoPago") || "efectivo") as MetodoPago;
 
+  let ap: Apartado | null = null;
   if (supabaseConfigured) {
     const sb = getServerSupabase();
-    const { data: a, error } = await sb.from("apartados").select("*").eq("id", id).single();
+    const { data, error } = await sb.from("apartados").select("*").eq("id", id).single();
     if (error) throw error;
-    const nuevoAbonado = Number(a.abonado) + monto;
-    const liquidado = nuevoAbonado >= Number(a.precio_total);
-    await sb
+    ap = rowToApartado(data);
+  } else {
+    ap = getStore().apartados.find((x) => x.id === id) ?? null;
+  }
+  if (!ap || ap.estado !== "activo") throw new Error("El apartado no está activo.");
+
+  const nuevoAbonado = round2(ap.abonado + monto);
+  const liquidado = nuevoAbonado >= ap.precioTotal;
+  if (supabaseConfigured) {
+    await getServerSupabase()
       .from("apartados")
       .update({ abonado: nuevoAbonado, estado: liquidado ? "liquidado" : "activo" })
       .eq("id", id);
-    if (liquidado) await sb.from("prendas").update({ estado: "vendida" }).eq("id", a.prenda_id);
-    await registrarMovimientoCaja({
-      tipo: "abono", monto, esEntrada: true, concepto: `Abono apartado ${a.folio}`, referencia: a.folio,
-    });
   } else {
-    const store = getStore();
-    const a = store.apartados.find((x) => x.id === id);
-    if (!a) return;
-    a.abonado += monto;
-    if (a.abonado >= a.precioTotal) {
-      a.estado = "liquidado";
-      const p = store.prendas.find((x) => x.id === a.prendaId);
-      if (p) p.estado = "vendida";
+    const a = getStore().apartados.find((x) => x.id === id)!;
+    a.abonado = nuevoAbonado;
+    if (liquidado) a.estado = "liquidado";
+  }
+  await registrarMovimientoCaja({
+    tipo: "abono", monto, esEntrada: true, concepto: `Abono apartado ${ap.folio}`, referencia: ap.folio,
+  });
+
+  if (liquidado) {
+    // El dinero ya entró a caja con el enganche y los abonos: la venta se registra sin otro movimiento.
+    const u = await getUsuarioActual();
+    let nombre = ap.compradorNombre;
+    let telefono = ap.compradorTelefono;
+    if (ap.clienteId && !nombre) {
+      const c = await obtenerCliente(ap.clienteId);
+      if (c) {
+        nombre = [c.nombre, c.apellidoPaterno, c.apellidoMaterno].filter(Boolean).join(" ");
+        telefono ??= c.telefono;
+      }
     }
-    await registrarMovimientoCaja({
-      tipo: "abono", monto, esEntrada: true, concepto: `Abono apartado ${a.folio}`, referencia: a.folio,
-    });
+    await registrarVentaInterna(
+      {
+        prendaId: ap.prendaId,
+        comprador: { clienteId: ap.clienteId, nombre, telefono, email: ap.compradorEmail },
+        precioLista: ap.precioLista ?? ap.precioTotal,
+        descuento: ap.descuento,
+        total: ap.precioTotal,
+        metodoPago,
+        fecha: new Date().toISOString(),
+        notas: `Liquidación del apartado ${ap.folio}`,
+        vendedor: u?.nombre ?? ap.vendedor,
+        apartadoId: ap.id,
+      },
+      false
+    );
   }
   revalidatePath("/apartados");
   revalidatePath("/prendas");
@@ -2910,6 +3146,21 @@ export async function guardarArticuloTienda(prendaId: string, form: FormData) {
   revalidatePath("/ventas");
   revalidatePath("/remates");
   revalidatePath("/tienda");
+}
+
+/** Estrella rápida "Destacado" (desde /ventas): solo cambia el destacado, conserva lo demás. */
+export async function cambiarDestacadoTienda(prendaId: string, destacado: boolean): Promise<{ ok: boolean; mensaje?: string }> {
+  const u = await getUsuarioActual();
+  if (!u || u.rol === "invitado") return { ok: false, mensaje: "Modo demo: no se guardan cambios." };
+  if (!puedeAcceder(u.rol, "/remates/tienda")) return { ok: false, mensaje: "No autorizado." };
+  const prenda = await obtenerPrenda(prendaId);
+  if (!prenda || prenda.estado !== "en_venta") return { ok: false, mensaje: "El artículo ya no está a la venta." };
+  const { tienda } = await obtenerAjustes();
+  const previo: ArticuloTienda = tienda.articulos[prendaId] ?? { visible: false, precio: null, destacado: false, descripcion: null };
+  await escribirAjuste("tienda", { articulos: { ...tienda.articulos, [prendaId]: { ...previo, destacado } } }, u.nombre);
+  revalidatePath("/ventas");
+  revalidatePath("/tienda");
+  return { ok: true };
 }
 
 /** Switch rápido "Mostrar en tienda" (desde /ventas): solo cambia la visibilidad, conserva precio y descripción. */

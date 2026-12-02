@@ -197,12 +197,19 @@ export interface Venta {
   id: ID;
   folio: string;
   prendaId: ID;
-  clienteId: ID | null; // comprador (opcional)
-  precio: number;
+  clienteId: ID | null; // comprador registrado (opcional)
+  precio: number; // total cobrado
   metodoPago: MetodoPago;
   fecha: string;
   notas: string | null;
   creadoEn: string;
+  compradorNombre: string | null;
+  compradorTelefono: string | null;
+  compradorEmail: string | null;
+  precioLista: number | null; // precio antes de descuento
+  descuento: number; // MXN
+  vendedor: string | null; // usuario que registró
+  apartadoId: ID | null; // si viene de liquidar un apartado
 }
 
 export interface Compra {
@@ -222,13 +229,21 @@ export interface Apartado {
   id: ID;
   folio: string;
   prendaId: ID;
-  clienteId: ID;
+  clienteId: ID | null; // cliente registrado (opcional si se capturó nombre + teléfono)
   precioTotal: number;
   abonado: number; // suma de enganche + abonos
   estado: EstadoApartado;
   fecha: string;
   notas: string | null;
   creadoEn: string;
+  compradorNombre: string | null;
+  compradorTelefono: string | null;
+  compradorEmail: string | null;
+  precioLista: number | null; // precio antes de descuento
+  descuento: number; // MXN
+  vendedor: string | null; // usuario que registró
+  metodoPago: MetodoPago | null; // del enganche
+  fechaLimite: string | null; // fecha para liquidar (YYYY-MM-DD)
 }
 
 // admin = Dirección General (acceso total). Los demás, acceso acotado por área.

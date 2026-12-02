@@ -5,7 +5,7 @@ import {
   listarPrendasEnVenta,
 } from "@/lib/db/repo";
 import { crearApartado, abonarApartado, cancelarApartado } from "@/lib/actions";
-import { formatMXN, formatFecha } from "@/lib/format";
+import { formatMXN, formatFecha, hoyISO } from "@/lib/format";
 import { Card, CardHeader, PageHeader, Button, Field, SelectField, Badge, EmptyState } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/actions-ui";
 
@@ -66,7 +66,10 @@ export default async function ApartadosPage() {
             apartados.map((a) => {
               const saldo = Math.max(0, a.precioTotal - a.abonado);
               const pct = Math.min(100, Math.round((a.abonado / a.precioTotal) * 100));
-              const cli = clienteDe(a.clienteId);
+              const cli = a.clienteId ? clienteDe(a.clienteId) : undefined;
+              const nombre = a.compradorNombre ?? (cli ? `${cli.nombre} ${cli.apellidoPaterno}` : "Cliente");
+              const tel = a.compradorTelefono ?? cli?.telefono ?? null;
+              const vencido = a.estado === "activo" && !!a.fechaLimite && a.fechaLimite < hoyISO();
               return (
                 <Card key={a.id} className="min-w-0 p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -74,12 +77,28 @@ export default async function ApartadosPage() {
                       <p className="wrap-break-word text-sm font-semibold text-foreground">
                         {a.folio} · {prendaDe(a.prendaId)?.descripcion ?? "Prenda"}
                       </p>
+                      <p className="text-xs text-foreground/80">
+                        {nombre}
+                        {tel && (
+                          <>
+                            {" · "}
+                            <a href={`tel:${tel}`} className="hover:underline">{tel}</a>
+                          </>
+                        )}
+                      </p>
                       <p className="text-xs text-muted">
-                        {cli ? `${cli.nombre} ${cli.apellidoPaterno}` : "Cliente"} · {formatFecha(a.fecha)}
+                        Apartado el {formatFecha(a.fecha)}
+                        {a.fechaLimite && (
+                          <span className={vencido ? "font-medium text-danger" : ""}>
+                            {" · "}liquidar antes del {formatFecha(a.fechaLimite)}
+                          </span>
+                        )}
+                        {a.descuento > 0 && <> · desc. {formatMXN(a.descuento)}</>}
+                        {a.vendedor && <> · atendió {a.vendedor}</>}
                       </p>
                     </div>
-                    <Badge tono={a.estado === "liquidado" ? "success" : a.estado === "cancelado" ? "muted" : "info"}>
-                      {a.estado}
+                    <Badge tono={vencido ? "danger" : a.estado === "liquidado" ? "success" : a.estado === "cancelado" ? "muted" : "info"}>
+                      {vencido ? "vencido" : a.estado}
                     </Badge>
                   </div>
 
@@ -98,7 +117,7 @@ export default async function ApartadosPage() {
 
                   {a.estado === "activo" && (
                     <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-border pt-4">
-                      <form action={abonarApartado.bind(null, a.id)} className="flex items-end gap-2">
+                      <form action={abonarApartado.bind(null, a.id)} className="flex flex-wrap items-end gap-2">
                         <label className="flex flex-col gap-1">
                           <span className="text-[11px] text-muted">Abono</span>
                           <input
@@ -110,7 +129,19 @@ export default async function ApartadosPage() {
                             className="w-28 rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-sm transition focus:border-primary-2 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary-2/20"
                           />
                         </label>
-                        <ConfirmSubmit confirmacion="¿Registrar este abono?">Abonar</ConfirmSubmit>
+                        <label className="flex flex-col gap-1">
+                          <span className="text-[11px] text-muted">Pago</span>
+                          <select
+                            name="metodoPago"
+                            className="rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-sm transition focus:border-primary-2 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary-2/20"
+                          >
+                            <option value="efectivo">Efectivo</option>
+                            <option value="transferencia">Transferencia</option>
+                            <option value="tarjeta">Tarjeta</option>
+                            <option value="cheque">Cheque</option>
+                          </select>
+                        </label>
+                        <ConfirmSubmit confirmacion={saldo > 0 ? "¿Registrar este abono? Si cubre el saldo, el apartado se liquida y queda registrada la venta." : "¿Registrar este abono?"}>Abonar</ConfirmSubmit>
                       </form>
                       <form action={cancelarApartado.bind(null, a.id)}>
                         <ConfirmSubmit variante="secondary" confirmacion="¿Cancelar el apartado? La prenda vuelve a estar en venta.">

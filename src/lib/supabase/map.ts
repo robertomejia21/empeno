@@ -132,6 +132,13 @@ export function rowToVenta(r: any): import("@/lib/types").Venta {
     fecha: r.fecha,
     notas: r.notas,
     creadoEn: r.creado_en,
+    compradorNombre: r.comprador_nombre ?? null,
+    compradorTelefono: r.comprador_telefono ?? null,
+    compradorEmail: r.comprador_email ?? null,
+    precioLista: r.precio_lista == null ? null : Number(r.precio_lista),
+    descuento: Number(r.descuento ?? 0),
+    vendedor: r.vendedor ?? null,
+    apartadoId: r.apartado_id ?? null,
   };
 }
 
@@ -160,6 +167,14 @@ export function rowToApartado(r: any): import("@/lib/types").Apartado {
     fecha: r.fecha,
     notas: r.notas,
     creadoEn: r.creado_en,
+    compradorNombre: r.comprador_nombre ?? null,
+    compradorTelefono: r.comprador_telefono ?? null,
+    compradorEmail: r.comprador_email ?? null,
+    precioLista: r.precio_lista == null ? null : Number(r.precio_lista),
+    descuento: Number(r.descuento ?? 0),
+    vendedor: r.vendedor ?? null,
+    metodoPago: r.metodo_pago ?? null,
+    fechaLimite: r.fecha_limite ?? null,
   };
 }
 

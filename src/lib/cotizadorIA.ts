@@ -102,7 +102,7 @@ export async function responderCotizacion(pregunta: string): Promise<string> {
     (g) => `${g.anioDesde}-${g.anioHasta}: valor ${g.valorDesde}-${g.valorHasta}, préstamo ${g.prestamoDesde}-${g.prestamoHasta}`
   ).join("\n");
 
-  const prompt = `Eres el asistente de cotización de una casa de empeño en Mexicali (Turbo Presta El Dorado).
+  const prompt = `Eres el asistente de cotización de una casa de empeño en Mexicali (Jesed Presta).
 Responde en español, breve (máximo 8 líneas), para el personal de mostrador. Texto plano, sin tablas ni markdown.
 Da un RANGO estimado de préstamo (y de avalúo si aplica) basado SOLO en el historial y las reglas de abajo.
 No inventes precios fuera de lo que respalda el historial; si no hay casos parecidos dilo y sugiere avaluar en persona.

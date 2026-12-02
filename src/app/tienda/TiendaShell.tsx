@@ -14,11 +14,9 @@ export function TiendaShell({ children, horario }: { children: React.ReactNode; 
       <header className="sticky top-0 z-20 border-b border-border/60 bg-background/85 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
           <Link href="/tienda" className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-white shadow-soft">
-              <MarcaIcono className="h-6 w-6" />
-            </span>
+            <MarcaIcono className="h-10 w-10 shadow-soft ring-1 ring-border" />
             <span className="truncate text-[17px] font-bold tracking-tight">
-              Turbo<span className="text-primary"> Presta</span>
+              Jesed<span className="text-primary"> Presta</span>
               <span className="ml-1.5 hidden text-[11px] font-bold uppercase tracking-widest text-brand sm:inline">Tienda</span>
             </span>
           </Link>

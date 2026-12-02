@@ -6,7 +6,7 @@ import { Dona } from "@/components/Charts";
 import { Banknote, Eye, Handshake, PartyPopper, TriangleAlert, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-export const metadata = { title: "Oficina Virtual — Turbo Presta El Dorado" };
+export const metadata = { title: "Oficina Virtual — Jesed Presta" };
 
 export default async function OficinaVirtual() {
   const festivos = await obtenerReglasCalculo();

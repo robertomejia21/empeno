@@ -7,7 +7,7 @@ import { TiendaShell, MAPS_SUCURSAL } from "./TiendaShell";
 import { MapPin, MessageCircle, ShieldCheck, Store } from "lucide-react";
 
 export const metadata = {
-  title: "Tienda en línea · Remates — Turbo Presta El Dorado",
+  title: "Tienda en línea · Remates — Jesed Presta",
   description: "Artículos de remate a precio de oportunidad: joyería, electrónica, herramientas, vehículos y más. Visítanos en Mexicali.",
 };
 

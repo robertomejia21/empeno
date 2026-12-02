@@ -2,7 +2,7 @@
 // Tomados del contrato de adhesión registrado.
 export const PROVEEDOR = {
   razonSocial: "WORKLINE COMPANY, S. DE R.L. DE C.V.",
-  marca: "TURBO PRESTA EL DORADO",
+  marca: "JESED PRESTA",
   domicilio: "Calle Lázaro Cárdenas No. 401, Colonia Victoria Residencial, C.P. 21395, Mexicali, Baja California, México",
   rfc: "WOR110209AA4",
   telefono: "",

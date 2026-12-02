@@ -5,7 +5,7 @@ import { AgendaPublica } from "./AgendaPublica";
 import { MapPin, Satellite } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Agendar cita de GPS — Turbo Presta El Dorado",
+  title: "Agendar cita de GPS — Jesed Presta",
 };
 
 export default async function AgendarGpsPage() {

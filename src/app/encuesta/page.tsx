@@ -3,7 +3,7 @@ import { SUCURSAL } from "@/lib/negocio";
 import { EncuestaForm } from "./EncuestaForm";
 
 export const metadata: Metadata = {
-  title: "Encuesta de satisfacción — Turbo Presta El Dorado",
+  title: "Encuesta de satisfacción — Jesed Presta",
 };
 
 export default function EncuestaPage() {

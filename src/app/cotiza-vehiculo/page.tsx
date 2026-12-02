@@ -4,7 +4,7 @@ import { CotizadorPublico } from "./CotizadorPublico";
 import { Car, MapPin } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Cotiza tu vehículo — Turbo Presta El Dorado",
+  title: "Cotiza tu vehículo — Jesed Presta",
 };
 
 export default function CotizaVehiculoPage() {

@@ -29,14 +29,12 @@ export default async function LoginPage({
       <div className="relative flex flex-col px-5 py-6 sm:px-10">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white">
-              <MarcaIcono className="h-7 w-7" />
-            </span>
+            <MarcaIcono className="h-12 w-12 ring-1 ring-border" />
             <div className="leading-tight">
               <p className="text-[15px] font-bold tracking-tight text-foreground">
-                Turbo<span className="text-primary"> Presta</span>
+                Jesed<span className="text-primary"> Presta</span>
               </p>
-              <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted">El Dorado</p>
+              <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted">Casa de empeño</p>
             </div>
           </div>
           <ThemeToggle />

@@ -84,15 +84,13 @@ function usePreferencia<T>(key: string, porDefecto: T): [T, (valor: T) => void] 
 function Marca({ compacta = false }: { compacta?: boolean }) {
   return (
     <Link href="/" className="flex min-w-0 items-center gap-2.5">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sidebar-border bg-white">
-        <MarcaIcono className="h-6 w-6" />
-      </span>
+      <MarcaIcono className="h-10 w-10 ring-1 ring-sidebar-border" />
       {!compacta && (
         <span className="min-w-0 leading-tight">
           <span className="block truncate text-[15px] font-bold tracking-tight text-sidebar-fg">
-            Turbo<span className="text-primary"> Presta</span>
+            Jesed<span className="text-primary"> Presta</span>
           </span>
-          <span className="block text-[10px] font-medium uppercase tracking-[0.18em] text-sidebar-muted">El Dorado</span>
+          <span className="block text-[10px] font-medium uppercase tracking-[0.18em] text-sidebar-muted">Casa de empeño</span>
         </span>
       )}
     </Link>

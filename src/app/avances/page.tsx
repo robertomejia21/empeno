@@ -4,7 +4,7 @@ import { Card, Badge } from "@/components/ui";
 import { CircleCheck, Clock, Sparkles } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Avances del sistema — Turbo Presta El Dorado",
+  title: "Avances del sistema — Jesed Presta",
   robots: { index: false, follow: false },
 };
 

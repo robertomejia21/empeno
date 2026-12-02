@@ -23,7 +23,7 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
-  title: "Turbo Presta El Dorado",
+  title: "Jesed Presta",
   description: "Casa de empeño en Mexicali · préstamos sobre autos, motos, electrónica y más",
 };
 

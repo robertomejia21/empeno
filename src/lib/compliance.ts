@@ -214,15 +214,15 @@ export const UMBRAL_AVISO_MXN = umaAMXN(UMBRAL_AVISO_UMA);
 
 /** Datos de la empresa (editables en Configuración). */
 export const EMPRESA = {
-  nombre: "Turbo Presta",
-  nombreCorto: "Turbo Presta",
+  nombre: "Jesed Presta",
+  nombreCorto: "Jesed Presta",
   // Igual que el contrato de adhesión registrado (ver PROVEEDOR en negocio.ts).
   razonSocial: "WORKLINE COMPANY, S. DE R.L. DE C.V.",
   rfc: "WOR110209AA4",
   registroProfeco: "2089-2022 (06/jun/2022)",
   nom: "NOM-179-SCFI-2016",
   // Encabezado y pie de los tickets impresos
-  sucursal: "EL DORADO",
+  sucursal: "MATRIZ",
   direccion: "Blvd. Lázaro Cárdenas #4101",
   colonia: "Col. Islas Agrarias",
   ciudad: "Mexicali, B.C.",

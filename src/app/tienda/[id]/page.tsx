@@ -12,9 +12,9 @@ import { ArrowLeft, Clock, MapPin, MessageCircle, Package, Sparkles } from "luci
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const a = await obtenerArticuloTienda(id);
-  if (!a) return { title: "Artículo no disponible — Turbo Presta" };
+  if (!a) return { title: "Artículo no disponible — Jesed Presta" };
   return {
-    title: `${a.titulo} · ${formatMXN(a.precio)} — Turbo Presta`,
+    title: `${a.titulo} · ${formatMXN(a.precio)} — Jesed Presta`,
     description: a.descripcion ?? `${a.categoria} en remate. Visítanos en ${EMPRESA.ciudad}.`,
   };
 }

@@ -34,7 +34,7 @@ export default async function LoginPage({
               <p className="text-[15px] font-bold tracking-tight text-foreground">
                 Jesed<span className="text-primary"> Presta</span>
               </p>
-              <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted">Casa de empeño</p>
+              <p className="whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.12em] text-muted">Casa de empeño</p>
             </div>
           </div>
           <ThemeToggle />

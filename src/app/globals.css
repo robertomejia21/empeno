@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  /* Paleta: Orange #ec5e27 + Milk #f8f8f5 */
+  /* Paleta: Verde #189a46 (logo Jesed Presta) + Milk #f8f8f5 */
   --background: #f8f8f5;
   --surface: #ffffff;
   --surface-2: #f3f2ee;
@@ -9,16 +9,16 @@
   --muted: #6f6a63;
   --border: #e8e6e0;
 
-  --primary: #ec5e27;
-  --primary-2: #f27a45;
+  --primary: #189a46;
+  --primary-2: #2fb35a;
   --primary-fg: #ffffff;
-  --primary-soft: #fdece4;
+  --primary-soft: #e2f5e8;
 
-  /* Acento secundario: naranja profundo (antes azul) */
-  --brand: #c4471a;
-  --brand-2: #e0632f;
+  /* Acento secundario: verde profundo */
+  --brand: #11703a;
+  --brand-2: #1f9d4c;
   --brand-fg: #ffffff;
-  --brand-soft: #fbe4d9;
+  --brand-soft: #d9f0e0;
 
   --success: #16794a;
   --success-soft: #e3f4ea;
@@ -35,7 +35,7 @@
   --sidebar-fg: #1f1d1a;
   --sidebar-muted: #6f6a63;
   --sidebar-border: #ebe9e3;
-  --gold: #ec5e27;
+  --gold: #189a46;
 }
 
 .dark {
@@ -46,15 +46,15 @@
   --muted: #a39d94;
   --border: #302c27;
 
-  --primary: #f26a34;
-  --primary-2: #f5864f;
+  --primary: #2fb35a;
+  --primary-2: #4cc574;
   --primary-fg: #ffffff;
-  --primary-soft: #3b2117;
+  --primary-soft: #14301e;
 
-  --brand: #f5864f;
-  --brand-2: #f8a173;
-  --brand-fg: #1a0d06;
-  --brand-soft: #3b2117;
+  --brand: #5fd287;
+  --brand-2: #85e0a4;
+  --brand-fg: #06170c;
+  --brand-soft: #14301e;
 
   --success: #4ccb8a;
   --success-soft: #133024;
@@ -70,7 +70,7 @@
   --sidebar-fg: #f4f2ed;
   --sidebar-muted: #a39d94;
   --sidebar-border: #2a2622;
-  --gold: #f26a34;
+  --gold: #2fb35a;
 }
 
 @theme inline {

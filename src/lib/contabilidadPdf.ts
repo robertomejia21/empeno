@@ -16,7 +16,7 @@ export async function estadoCuentaFiscalPdf(r: EstadoCuentaFiscal): Promise<Uint
   doc.setTitle(`Estado de cuenta fiscal ${r.desde} a ${r.hasta}`);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const oro = rgb(0.706, 0.325, 0.035);
+  const oro = rgb(0.067, 0.439, 0.227);
   const gris = rgb(0.45, 0.43, 0.41);
   const negro = rgb(0.1, 0.09, 0.09);
   const banda = rgb(0.98, 0.93, 0.87);

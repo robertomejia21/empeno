@@ -90,7 +90,7 @@ function Marca({ compacta = false }: { compacta?: boolean }) {
           <span className="block truncate text-[15px] font-bold tracking-tight text-sidebar-fg">
             Jesed<span className="text-primary"> Presta</span>
           </span>
-          <span className="block text-[10px] font-medium uppercase tracking-[0.18em] text-sidebar-muted">Casa de empeño</span>
+          <span className="block whitespace-nowrap text-[8.5px] font-medium uppercase tracking-[0.08em] text-sidebar-muted">Casa de empeño</span>
         </span>
       )}
     </Link>

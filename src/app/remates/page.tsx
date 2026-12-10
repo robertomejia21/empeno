@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { listarEmpenos, listarPrendasEnVenta, obtenerReglasCalculo, listarPagos, obtenerAjustes } from "@/lib/db/repo";
-import { abonosRefrendoPendiente, protegidoHasta } from "@/lib/abonos";
-import { hoyISO } from "@/lib/format";
-import { calcularLiquidacion } from "@/lib/interes";
+import { vencidosPorRematar } from "@/lib/remates";
 import { enviarARemate } from "@/lib/actions";
 import { formatMXN, formatFecha } from "@/lib/format";
 import { Card, CardHeader, PageHeader, EmptyState, SearchForm } from "@/components/ui";
@@ -24,21 +22,11 @@ export default async function RematesPage({
     obtenerAjustes(),
   ]);
   const enTienda = enVenta.filter((p) => ajustes.tienda.articulos[p.id]?.visible).length;
-  const hoy = hoyISO();
 
   const t = (q ?? "").trim();
-  const vencidos = empenos
-    .filter((e) => e.estado === "activo" || e.estado === "refrendado")
-    .map((e) => {
-      const pend = abonosRefrendoPendiente(pagos.filter((p) => p.empenoId === e.id));
-      const hasta = protegidoHasta(e, pend);
-      return { e, calc: calcularLiquidacion(e, undefined, festivos), protegido: hasta && hasta >= hoy ? hasta : null, abonado: pend.total };
-    })
-    .filter((x) => x.calc.vencido)
-    .filter((x) =>
-      t ? coincideTexto([x.e.folio, x.e.prenda.descripcion, x.e.cliente.nombre, x.e.cliente.apellidoPaterno], t) : true
-    )
-    .sort((a, b) => a.calc.diasParaVencer - b.calc.diasParaVencer);
+  const vencidos = vencidosPorRematar(empenos, pagos, festivos).filter((x) =>
+    t ? coincideTexto([x.e.folio, x.e.prenda.descripcion, x.e.cliente.nombre, x.e.cliente.apellidoPaterno], t) : true
+  );
 
   return (
     <div>

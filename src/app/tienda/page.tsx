@@ -3,7 +3,7 @@ import { obtenerAjustes } from "@/lib/db/repo";
 import { textoHorario } from "@/lib/ajustesBase";
 import { EMPRESA } from "@/lib/compliance";
 import { Catalogo, type ArticuloCatalogo } from "./Catalogo";
-import { TiendaShell, MAPS_SUCURSAL } from "./TiendaShell";
+import { TiendaShell, MAPS_SUCURSAL, LIGA_COTIZAR_WHATSAPP } from "./TiendaShell";
 import { MapPin, MessageCircle, ShieldCheck, Store } from "lucide-react";
 
 export const metadata = {
@@ -50,7 +50,7 @@ export default async function TiendaPage() {
                 <MapPin className="h-4 w-4" aria-hidden /> Visítanos
               </a>
               <a
-                href={`https://wa.me/${EMPRESA.whatsapp}`}
+                href={LIGA_COTIZAR_WHATSAPP}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/40 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10"

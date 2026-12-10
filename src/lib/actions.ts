@@ -1454,39 +1454,219 @@ export async function eliminarFotoPrenda(prendaId: string, url: string) {
 
 // ----------------- REMATES Y VENTAS -----------------
 
-/** Envía un empeño vencido a remate: la prenda pasa a estar en venta. */
-export async function enviarARemate(empenoId: string) {
-  if (await esInvitado()) return;
+/**
+ * Pasa un empeño vencido a remate y su prenda a «en venta». Devuelve el id de la prenda.
+ * Lanza error si el empeño ya no está vencido/activo o si un abono al refrendo lo protege.
+ */
+async function pasarARemate(empenoId: string): Promise<{ prendaId: string; folio: string; descripcion: string }> {
+  const emp = await obtenerEmpeno(empenoId);
+  if (!emp) throw new Error("Empeño no encontrado.");
+  if (emp.estado !== "activo" && emp.estado !== "refrendado") {
+    throw new Error(`El empeño ${emp.folio} ya no está activo (estado: ${emp.estado}).`);
+  }
   // Un abono al refrendo protege la prenda hasta el siguiente vencimiento.
-  const empR = await obtenerEmpeno(empenoId);
-  if (empR) {
-    const hasta = protegidoHasta(empR, abonosRefrendoPendiente(await listarPagosEmpeno(empenoId)));
-    if (hasta && hasta >= hoyISO()) {
-      throw new Error(`Este empeño tiene abonos al refrendo; la prenda está protegida hasta el ${formatFecha(hasta)}.`);
-    }
+  const hasta = protegidoHasta(emp, abonosRefrendoPendiente(await listarPagosEmpeno(empenoId)));
+  if (hasta && hasta >= hoyISO()) {
+    throw new Error(`Este empeño tiene abonos al refrendo; la prenda está protegida hasta el ${formatFecha(hasta)}.`);
   }
   if (supabaseConfigured) {
     const sb = getServerSupabase();
-    const { data, error } = await sb.from("empenos").select("prenda_id").eq("id", empenoId).single();
+    const { error } = await sb.from("empenos").update({ estado: "en_remate" }).eq("id", empenoId);
     if (error) throw error;
-    await sb.from("empenos").update({ estado: "en_remate" }).eq("id", empenoId);
-    await sb.from("prendas").update({ estado: "en_venta" }).eq("id", data.prenda_id);
+    const { error: ep } = await sb.from("prendas").update({ estado: "en_venta" }).eq("id", emp.prendaId);
+    if (ep) throw ep;
   } else {
     const store = getStore();
     const e = store.empenos.find((x) => x.id === empenoId);
-    if (!e) return;
-    e.estado = "en_remate";
-    const p = store.prendas.find((x) => x.id === e.prendaId);
+    if (e) e.estado = "en_remate";
+    const p = store.prendas.find((x) => x.id === emp.prendaId);
     if (p) p.estado = "en_venta";
   }
-  await bitacoraAuto("Empeño enviado a remate", null, `empeño ${empenoId}`);
+  await bitacoraAuto("Empeño enviado a remate", emp.prenda.descripcion, emp.folio);
+  return { prendaId: emp.prendaId, folio: emp.folio, descripcion: emp.prenda.descripcion };
+}
+
+function revalidarVenta() {
   revalidatePath("/remates");
   revalidatePath("/empenos");
   revalidatePath("/prendas");
   revalidatePath("/ventas");
   revalidatePath("/tienda"); // catálogo público de remates
+}
+
+/** Envía un empeño vencido a remate: la prenda pasa a estar en venta. */
+export async function enviarARemate(empenoId: string) {
+  if (await esInvitado()) return;
+  await pasarARemate(empenoId);
+  revalidarVenta();
   // La prenda ya está a la venta: el cajero continúa en el punto de venta.
   redirect("/ventas");
+}
+
+/**
+ * Desde /ventas: pasa un empeño vencido (no refrendado) a la venta y, si se marca,
+ * lo publica de una vez en la tienda en línea con el precio indicado.
+ */
+export async function enviarATienda(empenoId: string, form: FormData) {
+  const u = await getUsuarioActual();
+  if (!u || u.rol === "invitado") return;
+  const { prendaId, folio, descripcion } = await pasarARemate(empenoId);
+  const publicar = form.get("publicar") === "on" && puedeAcceder(u.rol, "/remates/tienda");
+  const precio = num(form, "precio");
+  if (publicar || precio > 0) {
+    const { tienda } = await obtenerAjustes();
+    const previo = tienda.articulos[prendaId];
+    await escribirAjuste(
+      "tienda",
+      {
+        articulos: {
+          ...tienda.articulos,
+          [prendaId]: {
+            visible: publicar,
+            precio: precio > 0 ? round2(precio) : (previo?.precio ?? null),
+            destacado: previo?.destacado ?? false,
+            descripcion: previo?.descripcion ?? null,
+          },
+        },
+      },
+      u.nombre
+    );
+    if (publicar) await bitacoraAuto("Artículo publicado en tienda", descripcion, folio);
+  }
+  revalidarVenta();
+}
+
+/** Alta directa de un artículo a la venta desde /ventas (sin empeño de origen). */
+export async function agregarArticuloVenta(
+  _prev: ResultadoOperacion | null,
+  form: FormData
+): Promise<ResultadoOperacion> {
+  const u = await getUsuarioActual();
+  if (!u || u.rol === "invitado") return { ok: false, mensaje: "Modo demo: no se guardan cambios." };
+  try {
+    const descripcion = s(form, "descripcion");
+    if (!descripcion) return { ok: false, mensaje: "Escribe la descripción del artículo." };
+    const precioVenta = num(form, "precioVenta");
+    if (!(precioVenta > 0)) return { ok: false, mensaje: "Indica el precio de venta." };
+    const valorAvaluo = num(form, "valorAvaluo") > 0 ? round2(num(form, "valorAvaluo")) : round2(precioVenta);
+    const categoria = (s(form, "categoria") || "Otro") as CategoriaPrenda;
+    const origen = sn(form, "origen");
+    const costo = num(form, "costo");
+    const notas =
+      [
+        origen ? `Origen: ${origen}` : null,
+        costo > 0 ? `Costo de adquisición: ${formatMXN(costo)}` : null,
+        sn(form, "notas"),
+      ]
+        .filter(Boolean)
+        .join("\n") || null;
+    const datos = {
+      categoria,
+      descripcion,
+      marca: sn(form, "marca"),
+      submarca: sn(form, "submarca"),
+      modelo: sn(form, "modelo"),
+      color: sn(form, "color"),
+      serie: sn(form, "serie"),
+      placas: sn(form, "placas"),
+      metal: sn(form, "metal"),
+      kilataje: sn(form, "kilataje"),
+      gramos: num(form, "gramos") > 0 ? num(form, "gramos") : null,
+      valor_avaluo: valorAvaluo,
+      monto_prestamo_sugerido: 0,
+      estado: "en_venta" as const,
+      ubicacion_resguardo: sn(form, "ubicacionResguardo"),
+      notas,
+    };
+    const archivos = form
+      .getAll("fotos")
+      .filter((f): f is File => typeof f === "object" && f !== null && "size" in f && (f as File).size > 0)
+      .slice(0, 8);
+
+    let prendaId: string;
+    let folio: string;
+    if (supabaseConfigured) {
+      const sb = getServerSupabase();
+      const { data, error } = await sb.from("prendas").insert(datos).select("id, folio").single();
+      if (error) throw error;
+      prendaId = data.id;
+      folio = data.folio ?? "Artículo";
+      const fotos: string[] = [];
+      for (const [i, file] of archivos.entries()) {
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+        const path = `${prendaId}/${Date.now()}-${i}.${ext}`;
+        const { error: eu } = await sb.storage
+          .from("prendas")
+          .upload(path, Buffer.from(await file.arrayBuffer()), { contentType: file.type || "image/jpeg", upsert: false });
+        if (!eu) fotos.push(sb.storage.from("prendas").getPublicUrl(path).data.publicUrl);
+      }
+      if (fotos.length) await sb.from("prendas").update({ fotos }).eq("id", prendaId);
+    } else {
+      const store = getStore();
+      const prenda: Prenda = {
+        id: nuevoId("p"),
+        folio: siguienteFolio(store.prendas, "PR"),
+        categoria,
+        descripcion,
+        marca: datos.marca,
+        submarca: datos.submarca,
+        modelo: datos.modelo,
+        color: datos.color,
+        serie: datos.serie,
+        placas: datos.placas,
+        metal: datos.metal,
+        kilataje: datos.kilataje,
+        gramos: datos.gramos,
+        valorAvaluo,
+        montoPrestamoSugerido: 0,
+        estado: "en_venta",
+        fotos: archivos.map((f) => f.name),
+        ubicacionResguardo: datos.ubicacion_resguardo,
+        resguardo: RESGUARDO_VACIO,
+        ...CAMPOS_VEHICULO_VACIOS,
+        seguro: null,
+        gps: null,
+        garantia: null,
+        verificado: false,
+        repuveFolio: null,
+        notas,
+        creadoEn: new Date().toISOString(),
+      };
+      store.prendas.push(prenda);
+      prendaId = prenda.id;
+      folio = prenda.folio;
+    }
+
+    // Publicación: el precio de venta es el mismo en mostrador y en la tienda.
+    const publicar = form.get("publicar") === "on" && puedeAcceder(u.rol, "/remates/tienda");
+    const { tienda } = await obtenerAjustes();
+    await escribirAjuste(
+      "tienda",
+      {
+        articulos: {
+          ...tienda.articulos,
+          [prendaId]: {
+            visible: publicar,
+            precio: round2(precioVenta),
+            destacado: publicar && form.get("destacado") === "on",
+            descripcion: sn(form, "descripcionPublica"),
+          },
+        },
+      },
+      u.nombre
+    );
+    await bitacoraAuto("Artículo agregado a la venta", descripcion, folio);
+    if (publicar) await bitacoraAuto("Artículo publicado en tienda", descripcion, folio);
+    revalidarVenta();
+    return {
+      ok: true,
+      folio,
+      mensaje: `${folio} · ${descripcion} quedó a la venta en ${formatMXN(precioVenta)}${publicar ? " y publicado en la tienda" : ""}.`,
+    };
+  } catch (e) {
+    const m = e instanceof Error ? e.message : (e as { message?: string })?.message;
+    return { ok: false, mensaje: m || "No se pudo guardar el artículo." };
+  }
 }
 
 /** Registra la venta de una prenda en venta. */

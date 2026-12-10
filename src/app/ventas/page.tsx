@@ -5,12 +5,18 @@ import {
   listarVentas,
   listarPrendas,
   obtenerAjustes,
+  listarEmpenos,
+  listarPagos,
+  obtenerReglasCalculo,
 } from "@/lib/db/repo";
+import { vencidosPorRematar, type VencidoPorRematar } from "@/lib/remates";
+import { AgregarArticulo } from "@/components/ventas/AgregarArticulo";
+import { ConfirmSubmit } from "@/components/actions-ui";
 import { SwitchTienda } from "@/components/SwitchTienda";
 import { EstrellaDestacado } from "@/components/EstrellaDestacado";
 import { getUsuarioActual } from "@/lib/session";
 import { puedeAcceder } from "@/lib/auth";
-import { guardarArticuloTienda } from "@/lib/actions";
+import { guardarArticuloTienda, enviarATienda } from "@/lib/actions";
 import {
   OperacionVentaProvider,
   BotonesOperacion,
@@ -33,6 +39,7 @@ import {
   ChevronRight,
   CircleCheck,
   ExternalLink,
+  Gavel,
   Globe,
   ImageOff,
   ImagePlus,
@@ -73,7 +80,7 @@ export default async function VentasPage({
 }) {
   const { ver = "", q = "", vista: vistaParam, pag } = await searchParams;
   const vista = vistaParam === "tabla" ? "tabla" : "tarjetas";
-  const [enVenta, ventas, prendas, ajustes, usuario, clientes] =
+  const [enVenta, ventas, prendas, ajustes, usuario, clientes, empenos, pagos, reglas] =
     await Promise.all([
       listarPrendasEnVenta(),
       listarVentas(),
@@ -81,8 +88,14 @@ export default async function VentasPage({
       obtenerAjustes(),
       getUsuarioActual(),
       listarClientes(),
+      listarEmpenos(),
+      listarPagos(),
+      obtenerReglasCalculo(),
     ]);
   const puedeOperar = !!usuario && usuario.rol !== "invitado";
+  const puedeRematar =
+    !!usuario && usuario.rol !== "invitado" && puedeAcceder(usuario.rol, "/remates");
+  const vencidos = puedeRematar ? vencidosPorRematar(empenos, pagos, reglas) : [];
   const opcionesCliente = clientes.map((c) => ({
     id: c.id,
     nombre: [c.nombre, c.apellidoPaterno, c.apellidoMaterno]
@@ -153,6 +166,9 @@ export default async function VentasPage({
         subtitle="Vende en mostrador y decide qué artículos en remate se publican en la tienda, con un solo precio"
         action={
           <div className="flex flex-wrap items-center gap-2">
+            {puedeOperar && (
+              <AgregarArticulo habilitado={puedeOperar} puedePublicar={puedePublicar} />
+            )}
             <CopiarLinkTienda url={`${APP_URL.replace(/\/$/, "")}/tienda`} />
             <a
               href="/tienda"
@@ -204,6 +220,10 @@ export default async function VentasPage({
         />
       </div>
 
+      {vencidos.length > 0 && (
+        <VencidosPorEnviar vencidos={vencidos} puedePublicar={puedePublicar} />
+      )}
+
       <div className={vista === "tabla" ? "grid grid-cols-1 gap-6" : "grid grid-cols-1 gap-6 lg:grid-cols-3 2xl:grid-cols-4"}>
         {/* Catálogo de artículos a la venta */}
         <div className={vista === "tabla" ? "min-w-0" : "min-w-0 lg:col-span-2 2xl:col-span-3"}>
@@ -211,7 +231,7 @@ export default async function VentasPage({
             <Card>
               <EmptyState
                 titulo="Sin artículos a la venta"
-                descripcion="Los artículos aparecen aquí cuando un empeño vencido se envía a remate."
+                descripcion="Envía a tienda un empeño vencido sin refrendar o usa «Agregar artículo» para dar de alta mercancía directamente."
               />
             </Card>
           ) : (
@@ -367,6 +387,121 @@ export default async function VentasPage({
         </Card>
       </div>
     </OperacionVentaProvider>
+  );
+}
+
+const VENCIDOS_VISIBLES = 6;
+
+/** Empeños vencidos que no se refrendaron: se mandan a la venta (y a la tienda) desde aquí. */
+function VencidosPorEnviar({
+  vencidos,
+  puedePublicar,
+}: {
+  vencidos: VencidoPorRematar[];
+  puedePublicar: boolean;
+}) {
+  const disponibles = vencidos.filter((v) => !v.protegido).length;
+  return (
+    <details
+      open
+      className="group mb-6 overflow-hidden rounded-xl border border-warning/40 bg-surface shadow-card"
+    >
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning">
+          <Gavel className="h-4 w-4" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-foreground">
+            Empeños vencidos sin refrendar
+          </p>
+          <p className="text-xs text-muted">
+            {disponibles} listo(s) para enviar a la venta
+            {vencidos.length > disponibles &&
+              ` · ${vencidos.length - disponibles} protegido(s) por abono`}
+          </p>
+        </div>
+        <ChevronRight
+          className="h-4 w-4 text-muted transition group-open:rotate-90"
+          aria-hidden
+        />
+      </summary>
+      <ul className="divide-y divide-border border-t border-border">
+        {vencidos.slice(0, VENCIDOS_VISIBLES).map(({ e, calc, protegido, abonado }) => (
+          <li
+            key={e.id}
+            className="flex flex-wrap items-center gap-3 px-4 py-2.5 sm:px-5"
+          >
+            <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border">
+              <Foto p={e.prenda} className="h-full w-full" />
+            </div>
+            <div className="min-w-0 flex-1 basis-56">
+              <Link
+                href={`/empenos/${e.id}`}
+                className="block truncate text-sm font-medium text-foreground hover:text-primary"
+              >
+                {e.folio} · {e.prenda.descripcion}
+              </Link>
+              <p className="truncate text-xs text-muted">
+                {e.cliente.nombre} {e.cliente.apellidoPaterno} · venció{" "}
+                {formatFecha(e.fechaVencimiento)} ·{" "}
+                {Math.abs(calc.diasParaVencer)} días · avalúo{" "}
+                {formatMXN(e.prenda.valorAvaluo)}
+              </p>
+            </div>
+            {protegido ? (
+              <span
+                className="rounded-full bg-info-soft px-2.5 py-1 text-xs font-medium text-info"
+                title={`Abonado al refrendo: ${formatMXN(abonado)}`}
+              >
+                Con abono · protegido hasta {formatFecha(protegido)}
+              </span>
+            ) : (
+              <form
+                action={enviarATienda.bind(null, e.id)}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <input
+                  name="precio"
+                  type="number"
+                  min={0}
+                  step="1"
+                  placeholder={String(e.prenda.valorAvaluo)}
+                  title="Precio de venta (vacío = avalúo)"
+                  aria-label="Precio de venta"
+                  className={`${inputSm} w-24`}
+                />
+                {puedePublicar && (
+                  <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted">
+                    <input
+                      type="checkbox"
+                      name="publicar"
+                      defaultChecked
+                      className="h-3.5 w-3.5 accent-primary"
+                    />
+                    Publicar
+                  </label>
+                )}
+                <ConfirmSubmit
+                  tamano="sm"
+                  confirmacion={`¿Enviar ${e.folio} a la venta? El empeño pasa a remate y la prenda queda disponible en /ventas.`}
+                >
+                  <Globe className="h-3.5 w-3.5" aria-hidden />
+                  Enviar a tienda
+                </ConfirmSubmit>
+              </form>
+            )}
+          </li>
+        ))}
+      </ul>
+      {vencidos.length > VENCIDOS_VISIBLES && (
+        <Link
+          href="/remates"
+          className="block border-t border-border px-5 py-2.5 text-center text-xs font-medium text-primary hover:underline"
+        >
+          Ver los {vencidos.length} vencidos en Remates →
+        </Link>
+      )}
+    </details>
   );
 }
 

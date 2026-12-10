@@ -3,8 +3,16 @@ import { EMPRESA } from "@/lib/compliance";
 import { MarcaIcono } from "@/components/Marca";
 import { ArrowRight, Clock, MapPin, Phone } from "lucide-react";
 
-export const MAPS_SUCURSAL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-  `${EMPRESA.direccion}, ${EMPRESA.colonia}, ${EMPRESA.cp} ${EMPRESA.ciudad}`
+/** Ubicación de la sucursal en Google Maps («Cómo llegar» / «Visítanos»). */
+export const MAPS_SUCURSAL = "https://maps.app.goo.gl/FoNhKLadzzUxZWTD9";
+
+/** WhatsApp de la tienda para cotizar (formato internacional para wa.me). */
+export const WHATSAPP_TIENDA = "5216862129965";
+export const TELEFONO_TIENDA = "686 212 9965";
+
+/** Liga «Escríbenos»: abre WhatsApp con el mensaje de cotización ya escrito. */
+export const LIGA_COTIZAR_WHATSAPP = `https://wa.me/${WHATSAPP_TIENDA}?text=${encodeURIComponent(
+  `Hola ${EMPRESA.nombre}, vi su tienda en línea y me gustaría cotizar un artículo. ¿Me pueden dar información?`
 )}`;
 
 /** Encabezado y pie de la tienda pública (sin menú del sistema). */
@@ -21,8 +29,8 @@ export function TiendaShell({ children, horario }: { children: React.ReactNode; 
             </span>
           </Link>
           <div className="flex shrink-0 items-center gap-4">
-            <a href={`tel:+${EMPRESA.whatsapp}`} className="hidden items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground sm:inline-flex">
-              <Phone className="h-4 w-4" aria-hidden /> {EMPRESA.telefono}
+            <a href="tel:+526862129965" className="hidden items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground sm:inline-flex">
+              <Phone className="h-4 w-4" aria-hidden /> {TELEFONO_TIENDA}
             </a>
             <a
               href={MAPS_SUCURSAL}
@@ -57,7 +65,7 @@ export function TiendaShell({ children, horario }: { children: React.ReactNode; 
             </p>
             <p className="flex items-start gap-2">
               <Phone className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              Tel. {EMPRESA.telefono}
+              Tel. {TELEFONO_TIENDA}
             </p>
           </div>
           <div className="space-y-1.5 text-muted sm:text-right">
@@ -75,7 +83,7 @@ export function TiendaShell({ children, horario }: { children: React.ReactNode; 
 
 /** Liga de WhatsApp con el mensaje "me interesa" ya escrito. */
 export function ligaWhatsApp(titulo: string, folio: string, precio: string): string {
-  return `https://wa.me/${EMPRESA.whatsapp}?text=${encodeURIComponent(
+  return `https://wa.me/${WHATSAPP_TIENDA}?text=${encodeURIComponent(
     `Hola ${EMPRESA.nombre}, me interesa el artículo de la tienda en línea: ${titulo} (${folio}) a ${precio}. ¿Sigue disponible?`
   )}`;
 }

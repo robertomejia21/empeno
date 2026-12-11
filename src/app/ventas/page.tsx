@@ -425,32 +425,39 @@ function VencidosPorEnviar({
           aria-hidden
         />
       </summary>
-      <ul className="divide-y divide-border border-t border-border">
+      <ul className="grid grid-cols-1 gap-3 border-t border-border p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-3">
         {vencidos.slice(0, VENCIDOS_VISIBLES).map(({ e, calc, protegido, abonado }) => (
           <li
             key={e.id}
-            className="flex flex-wrap items-center gap-3 px-4 py-2.5 sm:px-5"
+            className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface-2/40 p-3"
           >
-            <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border">
-              <Foto p={e.prenda} className="h-full w-full" />
-            </div>
-            <div className="min-w-0 flex-1 basis-56">
-              <Link
-                href={`/empenos/${e.id}`}
-                className="block truncate text-sm font-medium text-foreground hover:text-primary"
-              >
-                {e.folio} · {e.prenda.descripcion}
-              </Link>
-              <p className="truncate text-xs text-muted">
-                {e.cliente.nombre} {e.cliente.apellidoPaterno} · venció{" "}
-                {formatFecha(e.fechaVencimiento)} ·{" "}
-                {Math.abs(calc.diasParaVencer)} días · avalúo{" "}
-                {formatMXN(e.prenda.valorAvaluo)}
-              </p>
+            <div className="flex min-w-0 items-start gap-2.5">
+              <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-border bg-surface">
+                <Foto p={e.prenda} className="h-full w-full" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <Link
+                  href={`/empenos/${e.id}`}
+                  className="block truncate text-sm font-semibold text-foreground hover:text-primary"
+                  title={e.prenda.descripcion}
+                >
+                  {e.folio} · {e.prenda.descripcion}
+                </Link>
+                <p className="truncate text-xs text-muted">
+                  {e.cliente.nombre} {e.cliente.apellidoPaterno}
+                </p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+                  <span className="rounded-full bg-danger-soft px-1.5 py-0.5 font-medium text-danger">
+                    {Math.abs(calc.diasParaVencer)} días vencido
+                  </span>
+                  <span>venció {formatFecha(e.fechaVencimiento)}</span>
+                  <span>avalúo {formatMXN(e.prenda.valorAvaluo)}</span>
+                </p>
+              </div>
             </div>
             {protegido ? (
               <span
-                className="rounded-full bg-info-soft px-2.5 py-1 text-xs font-medium text-info"
+                className="mt-auto rounded-lg bg-info-soft px-2.5 py-1.5 text-center text-xs font-medium text-info"
                 title={`Abonado al refrendo: ${formatMXN(abonado)}`}
               >
                 Con abono · protegido hasta {formatFecha(protegido)}
@@ -458,20 +465,23 @@ function VencidosPorEnviar({
             ) : (
               <form
                 action={enviarATienda.bind(null, e.id)}
-                className="flex flex-wrap items-center gap-2"
+                className="mt-auto flex items-center gap-2 border-t border-border pt-2.5"
               >
                 <input
                   name="precio"
                   type="number"
                   min={0}
                   step="1"
-                  placeholder={String(e.prenda.valorAvaluo)}
+                  placeholder={`Precio ${e.prenda.valorAvaluo}`}
                   title="Precio de venta (vacío = avalúo)"
                   aria-label="Precio de venta"
-                  className={`${inputSm} w-24`}
+                  className={`${inputSm} min-w-0 flex-1`}
                 />
                 {puedePublicar && (
-                  <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted">
+                  <label
+                    className="flex shrink-0 cursor-pointer items-center gap-1 text-[11px] text-muted"
+                    title="Publicar en la tienda en línea"
+                  >
                     <input
                       type="checkbox"
                       name="publicar"
@@ -483,10 +493,11 @@ function VencidosPorEnviar({
                 )}
                 <ConfirmSubmit
                   tamano="sm"
+                  className="shrink-0"
                   confirmacion={`¿Enviar ${e.folio} a la venta? El empeño pasa a remate y la prenda queda disponible en /ventas.`}
                 >
                   <Globe className="h-3.5 w-3.5" aria-hidden />
-                  Enviar a tienda
+                  Enviar
                 </ConfirmSubmit>
               </form>
             )}

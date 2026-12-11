@@ -4,7 +4,7 @@ import { MarcaIcono } from "@/components/Marca";
 import { ArrowRight, Clock, MapPin, Phone } from "lucide-react";
 
 /** Ubicación de la sucursal en Google Maps («Cómo llegar» / «Visítanos»). */
-export const MAPS_SUCURSAL = "https://maps.app.goo.gl/FoNhKLadzzUxZWTD9";
+export const MAPS_SUCURSAL = "https://maps.app.goo.gl/FNrDbxmAyV7icHBZ8";
 
 /** WhatsApp de la tienda para cotizar (formato internacional para wa.me). */
 export const WHATSAPP_TIENDA = "5216862129965";

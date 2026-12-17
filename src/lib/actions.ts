@@ -31,6 +31,7 @@ import type {
 } from "@/lib/types";
 import { getStore, nuevoId, siguienteFolio } from "@/lib/db/store";
 import { calcularVencimiento, calcularLiquidacion, requiereAutorizacionTasa, prestamoSugeridoPorRegla, TASA_MINIMA_LIBRE, IVA_FIJO, tasaEfectiva, diasGraciaSugeridos, cargosPeriodo, moratoriosSugeridos } from "@/lib/interes";
+import { infoAbonosRefrendo } from "@/lib/abonosServer";
 import { supabaseConfigured, getServerSupabase, getAuthSupabase } from "@/lib/supabase/server";
 import { verifyPassword } from "@/lib/password";
 import { puedeAcceder } from "@/lib/auth";
@@ -1278,16 +1279,24 @@ export async function crearEmpenoGuiado(
 
 // ----------------- NOTIFICACIONES (WhatsApp) -----------------
 
-function mensajeRecordatorio(e: Awaited<ReturnType<typeof obtenerEmpeno>>, festivos: import("@/lib/ajustesBase").ReglasCalculo): string {
+/** Mismos montos que se cobran en caja: con moratorios y menos los abonos al refrendo pendiente. */
+async function mensajeRecordatorio(e: Awaited<ReturnType<typeof obtenerEmpeno>>, festivos: import("@/lib/ajustesBase").ReglasCalculo): Promise<string> {
   if (!e) return "";
   const calc = calcularLiquidacion(e, undefined, festivos);
   const moratorios = moratoriosSugeridos(e, calc.diasMoratorios);
+  const { total: abonado, pendiente: p } = await infoAbonosRefrendo(e, moratorios);
+  const refrendo = round2(p.moratorios + p.intereses + p.almacenaje + p.iva);
+  const liquidar = Math.max(0, round2(calc.totalDesempeno - abonado));
+  const notas = [
+    p.moratorios > 0 ? `incluye ${formatMXN(p.moratorios)} de moratorios` : "",
+    abonado > 0 ? `ya descontados sus abonos por ${formatMXN(abonado)}` : "",
+  ].filter(Boolean).join("; ");
   const venc = calc.diasMoratorios > 0 ? "venció" : "vence";
   return (
     `Hola ${e.cliente.nombre}, le recordamos su empeño *${e.folio}* ` +
     `(${e.prenda.descripcion}) que ${venc} el ${formatFecha(e.fechaVencimiento)}.\n\n` +
-    `• Refrendo${moratorios > 0 ? ` (incluye ${formatMXN(moratorios)} de moratorios)` : ""}: ${formatMXN(calc.totalRefrendo + moratorios)}\n` +
-    `• Liquidar (desempeño): ${formatMXN(calc.totalDesempeno)}\n\n` +
+    `• ${abonado > 0 ? "Saldo del refrendo" : "Refrendo"}${notas ? ` (${notas})` : ""}: ${formatMXN(refrendo)}\n` +
+    `• Liquidar (desempeño): ${formatMXN(liquidar)}\n\n` +
     `Acuda a refrendar o liquidar para conservar su prenda. ¡Gracias!`
   );
 }
@@ -1296,7 +1305,7 @@ export async function enviarRecordatorioWhatsApp(empenoId: string) {
   if (await esInvitado()) return;
   const e = await obtenerEmpeno(empenoId);
   if (!e) return;
-  const res = await enviarWhatsApp(e.cliente.telefono, mensajeRecordatorio(e, await obtenerReglasCalculo()));
+  const res = await enviarWhatsApp(e.cliente.telefono, await mensajeRecordatorio(e, await obtenerReglasCalculo()));
   await bitacoraAuto(
     res.ok ? "Recordatorio WhatsApp enviado" : "Recordatorio WhatsApp falló",
     res.ok ? `a ${e.cliente.nombre}` : res.error ?? null,
@@ -1315,7 +1324,7 @@ export async function enviarRecordatoriosPendientes(): Promise<{ enviados: numbe
     const calc = calcularLiquidacion(e, undefined, festivos);
     if (!(calc.vencido || calc.diasParaVencer <= 3)) continue;
     if (!e.cliente.telefono) continue;
-    const res = await enviarWhatsApp(e.cliente.telefono, mensajeRecordatorio(e, festivos));
+    const res = await enviarWhatsApp(e.cliente.telefono, await mensajeRecordatorio(e, festivos));
     if (res.ok) enviados++;
     else fallidos++;
   }

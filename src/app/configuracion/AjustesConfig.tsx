@@ -107,7 +107,7 @@ export function AjustesConfig({ ajustes, editable }: { ajustes: Ajustes; editabl
       <Card className="md:col-span-2 xl:col-span-3">
         <CardHeader
           title="Días festivos (sucursal cerrada)"
-          subtitle="Junto con los domingos, estos días no cuentan como día de retraso ni generan moratorios"
+          subtitle="Junto con los domingos, estos días no cuentan para los días de gracia; los moratorios sí corren (días naturales)"
         />
         <div className="space-y-4 p-5">
           {proximos.length === 0 ? (

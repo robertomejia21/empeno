@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CalendarDays, HandCoins, ShieldCheck, TriangleAlert } from "lucide-react";
 import { formatMXN, formatFecha } from "@/lib/format";
 import { ConfirmSubmit } from "@/components/actions-ui";
-import { DesgloseCobro, notaMoratorios } from "./DesgloseCobro";
+import { DesgloseCobro } from "./DesgloseCobro";
 
 const campoCls =
   "rounded-lg border border-border bg-surface px-2 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
@@ -34,7 +34,7 @@ export function RefrendoForm({
   almacenaje,
   iva,
   moratorios,
-  diasMoratorios,
+  notaMoratorios,
   capitalPendiente,
   proximoVencInhabil,
   abonos,
@@ -47,7 +47,8 @@ export function RefrendoForm({
   iva: number;
   /** Calculados por el sistema; el servidor vuelve a calcularlos y no acepta otro valor. */
   moratorios: number;
-  diasMoratorios: number;
+  /** Explicación del cálculo (ver notaMoratorios en lib/interes). */
+  notaMoratorios: string;
   capitalPendiente: number;
   proximoVencInhabil?: boolean;
   abonos: AbonosRefrendoInfo;
@@ -120,8 +121,8 @@ export function RefrendoForm({
         <p className="mb-3 flex items-start gap-2 rounded-lg border border-info/20 bg-info-soft px-3 py-2 text-xs text-info">
           <CalendarDays className="mt-px h-4 w-4 shrink-0" aria-hidden />
           <span>
-          El siguiente día de pago cae en domingo o festivo. El cliente puede pagar el día hábil más cercano sin
-          recargo — la fecha de pago registrada no se mueve por esto.
+          El siguiente día de pago cae en domingo o festivo. Conviene que el cliente pague antes: la fecha no
+          se mueve y los moratorios corren por día natural desde el día siguiente.
           </span>
         </p>
       )}
@@ -188,7 +189,7 @@ export function RefrendoForm({
                   { concepto: "Intereses", monto: pend.intereses, siempre: true },
                   { concepto: "Almacenaje (resguardo)", monto: pend.almacenaje, siempre: true },
                   { concepto: "IVA", monto: pend.iva, siempre: true },
-                  { concepto: "Moratorios", monto: pend.moratorios, siempre: true, bloqueado: true, nota: notaMoratorios(moratorios, diasMoratorios) },
+                  { concepto: "Moratorios", monto: pend.moratorios, siempre: true, bloqueado: true, nota: notaMoratorios },
                 ]}
               />
               <dl className="rounded-lg border border-border bg-surface text-sm">
@@ -214,7 +215,7 @@ export function RefrendoForm({
                 { concepto: "Intereses", monto: interes, siempre: true },
                 { concepto: "Almacenaje (resguardo)", monto: almacenaje, siempre: true },
                 { concepto: "IVA", monto: iva, siempre: true },
-                { concepto: "Moratorios", monto: moratorios, siempre: true, bloqueado: true, nota: notaMoratorios(moratorios, diasMoratorios) },
+                { concepto: "Moratorios", monto: moratorios, siempre: true, bloqueado: true, nota: notaMoratorios },
                 { concepto: "Gastos admin.", monto: n(v.gastosAdmin) },
                 { concepto: "Abono a capital", monto: abonoCap },
                 { concepto: "Abonos previos al refrendo", monto: abonos.total, resta: true },

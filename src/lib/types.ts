@@ -634,10 +634,10 @@ export interface CalculoLiquidacion {
   ivaAcumulado: number;
   periodosTranscurridos: number;
   diasTranscurridos: number;
-  totalDesempeno: number; // capital + interés + almacenaje + IVA para liquidar hoy
+  totalDesempeno: number; // capital + interés + almacenaje + IVA (hasta el vencimiento) + moratorios para liquidar hoy
   totalRefrendo: number; // interés + almacenaje + IVA de un periodo para renovar
   vencido: boolean; // ya pasó de los días de gracia (hábiles) → puede pasar a remate
   diasParaVencer: number; // negativo si ya venció (días naturales)
   diasAtraso: number; // días HÁBILES de retraso tras el vencimiento (sin domingos ni festivos)
-  diasMoratorios: number; // días hábiles que generan moratorios (si vence en día inhábil, el siguiente hábil no cuenta)
+  diasMoratorios: number; // días NATURALES de atraso; son los que generan moratorios
 }

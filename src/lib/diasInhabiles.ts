@@ -1,7 +1,8 @@
 // Días inhábiles: domingos + los días festivos que Dirección da de alta en
 // /configuracion (se pueden precargar los de descanso obligatorio, Art. 74 LFT).
 // - No cuentan como día de retraso al decidir si un empeño ya está vencido
-//   (y por lo tanto si se sugieren moratorios). Ver calcularLiquidacion.
+//   (días de gracia). Los moratorios sí corren estos días: van por día
+//   natural. Ver calcularLiquidacion.
 // - También se usan para avisar al personal cuando una fecha de pago cae en
 //   un día que la sucursal no abre. La fecha de pago registrada NUNCA se
 //   recorre por esto (ver refrendarEmpeno: el vencimiento se ancla al periodo

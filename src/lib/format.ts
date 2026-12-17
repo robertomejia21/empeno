@@ -70,6 +70,14 @@ export function formatPorcentaje(n: number): string {
   return `${n.toLocaleString("es-MX", { maximumFractionDigits: 2 })}%`;
 }
 
+/**
+ * Fecha y hora actuales de la sucursal (Tijuana). El servidor corre en UTC: sin
+ * esto, por la tarde ya sería "mañana" y se cobraría un día de atraso de más.
+ */
+export function ahoraSucursal(): Date {
+  return new Date(new Date().toLocaleString("en-US", { timeZone: "America/Tijuana" }));
+}
+
 /** Fecha ISO (YYYY-MM-DD) de hoy en zona local */
 export function hoyISO(): string {
   return aISOLocal(new Date());

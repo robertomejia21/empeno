@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Camera, Download, FileSignature, Hourglass, Printer, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { obtenerEmpeno, contarRefrendos, obtenerReglasCalculo } from "@/lib/db/repo";
-import { calcularLiquidacion, moratoriosSugeridos, calcularVencimiento, catPorTipo, cargosPeriodo } from "@/lib/interes";
+import { calcularLiquidacion, moratoriosSugeridos, notaMoratorios, calcularVencimiento, catPorTipo, cargosPeriodo } from "@/lib/interes";
 import { esDiaInhabil } from "@/lib/diasInhabiles";
 import { refrendarEmpeno, desempenarEmpeno, enviarFotoVehiculo, cancelarEmpeno, eliminarEmpenoPermanente } from "@/lib/actions";
 import { getUsuarioActual } from "@/lib/session";
@@ -137,7 +137,7 @@ export default async function EmpenoDetalle({
               <Celda etiqueta="Almacenaje" valor={formatMXN(calc.almacenajeAcumulado)} />
               <Celda etiqueta="IVA" valor={formatMXN(calc.ivaAcumulado)} />
               <Celda etiqueta="Refrendo (periodo)" valor={formatMXN(calc.totalRefrendo)} />
-              <Celda etiqueta="Total desempeño" valor={formatMXN(calc.totalDesempeno)} destacado />
+              <Celda etiqueta={moratorios > 0 ? `Total desempeño (incluye ${formatMXN(moratorios)} de moratorios)` : "Total desempeño"} valor={formatMXN(calc.totalDesempeno)} destacado />
             </div>
             {empeno.abonoCapital > 0 && (
               <p className="border-t border-border px-5 py-2 text-xs text-muted">
@@ -153,7 +153,7 @@ export default async function EmpenoDetalle({
                   metodoDefault={empeno.metodoPago}
                   {...cargosPeriodo(empeno)}
                   moratorios={moratorios}
-                  diasMoratorios={calc.diasMoratorios}
+                  notaMoratorios={notaMoratorios(empeno, calc.diasMoratorios)}
                   capitalPendiente={calc.capital}
                   proximoVencInhabil={proximoVencInhabil}
                   abonos={abonosRef}
@@ -167,7 +167,7 @@ export default async function EmpenoDetalle({
                   almacenaje={calc.almacenajeAcumulado}
                   iva={calc.ivaAcumulado}
                   moratorios={moratorios}
-                  diasMoratorios={calc.diasMoratorios}
+                  notaMoratorios={notaMoratorios(empeno, calc.diasMoratorios)}
                   abonosRefrendo={abonosRef.total}
                 />
               </div>

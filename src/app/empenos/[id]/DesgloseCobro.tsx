@@ -3,7 +3,6 @@
 // reglas del sistema y no se pueden borrar ni editar (se muestran con candado).
 import { Lock } from "lucide-react";
 import { formatMXN } from "@/lib/format";
-import { TASA_MORATORIOS_DIARIA } from "@/lib/interes";
 
 export interface LineaCobro {
   concepto: string;
@@ -43,10 +42,4 @@ export function DesgloseCobro({ lineas, total, titulo = "Total a pagar" }: { lin
       </div>
     </div>
   );
-}
-
-/** Nota de moratorios: "2.5% del refrendo por día ($97.20) × 13 día(s) hábil(es) de atraso". */
-export function notaMoratorios(moratorios: number, diasMoratorios: number): string {
-  if (moratorios <= 0 || diasMoratorios <= 0) return "Sin atraso";
-  return `${TASA_MORATORIOS_DIARIA}% del refrendo por día (${formatMXN(moratorios / diasMoratorios)}) × ${diasMoratorios} día(s) hábil(es) de atraso`;
 }

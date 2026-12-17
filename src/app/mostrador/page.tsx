@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { listarEmpenos, obtenerReglasCalculo, listarProductosInteres } from "@/lib/db/repo";
 import { SimuladorRapido } from "./SimuladorRapido";
-import { calcularLiquidacion, moratoriosSugeridos, cargosPeriodo } from "@/lib/interes";
+import { calcularLiquidacion, moratoriosSugeridos, notaMoratorios, cargosPeriodo } from "@/lib/interes";
 import { RefrendoForm } from "@/app/empenos/[id]/RefrendoForm";
 import { infoAbonosRefrendo } from "@/lib/abonosServer";
 import { DesempenoForm } from "@/app/empenos/[id]/DesempenoForm";
@@ -258,7 +258,7 @@ async function FormRefrendo({ e, calc }: { e: EmpenoConDetalle; calc: CalculoLiq
           metodoDefault={e.metodoPago}
           {...cargosPeriodo(e)}
           moratorios={moratoriosSugeridos(e, calc.diasMoratorios)}
-          diasMoratorios={calc.diasMoratorios}
+          notaMoratorios={notaMoratorios(e, calc.diasMoratorios)}
           capitalPendiente={calc.capital}
           abonos={abonos}
         />
@@ -282,7 +282,7 @@ async function FormDesempeno({ e, calc }: { e: EmpenoConDetalle; calc: CalculoLi
           almacenaje={calc.almacenajeAcumulado}
           iva={calc.ivaAcumulado}
           moratorios={moratoriosSugeridos(e, calc.diasMoratorios)}
-          diasMoratorios={calc.diasMoratorios}
+          notaMoratorios={notaMoratorios(e, calc.diasMoratorios)}
           abonosRefrendo={abonos.total}
           conExtras={false}
         />

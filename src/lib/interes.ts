@@ -1,7 +1,7 @@
 // Lógica de cálculo de intereses y liquidaciones de empeños
 import type { Empeno, CalculoLiquidacion, PeriodoInteres } from "./types";
-import { parseFechaLocal, aISOLocal } from "./format";
-import { diasHabilesDespues, esDiaInhabil } from "./diasInhabiles";
+import { parseFechaLocal, aISOLocal, ahoraSucursal, formatMXN } from "./format";
+import { diasHabilesDespues } from "./diasInhabiles";
 import { porcentajePrestamo, AJUSTES_DEFAULT, type AjustesPrestamo, type ReglasCalculo } from "./ajustesBase";
 
 const DIAS_POR_PERIODO: Record<PeriodoInteres, number> = {
@@ -52,7 +52,7 @@ function periodosDevengados(inicioISO: string, periodo: PeriodoInteres, aFecha: 
  *
  * Modelo común en México: interés simple por periodo. El interés se cobra
  * por periodos completos o iniciados a partir de la fecha de inicio.
- * - Desempeño (liquidar): capital + interés acumulado.
+ * - Desempeño (liquidar): capital + interés hasta el vencimiento + moratorios.
  * - Refrendo (renovar): sólo el interés acumulado del periodo en curso.
  */
 type EmpenoCalc = Pick<
@@ -63,12 +63,12 @@ type EmpenoCalc = Pick<
 
 /**
  * @param festivos Días festivos (YYYY-MM-DD) dados de alta en /configuracion.
- *   Junto con los domingos, no cuentan como día de retraso: un pago que vence
- *   en sábado no genera moratorios el domingo.
+ *   Junto con los domingos, no cuentan para los días de gracia (remate). Los
+ *   moratorios sí corren esos días: se cobran por día natural.
  */
 export function calcularLiquidacion(
   empeno: EmpenoCalc,
-  aFecha: Date = new Date(),
+  aFecha: Date = ahoraSucursal(),
   reglas: readonly string[] | ReglasCalculo = []
 ): CalculoLiquidacion {
   const festivos = Array.isArray(reglas) ? (reglas as readonly string[]) : (reglas as ReglasCalculo).festivos;
@@ -89,7 +89,16 @@ export function calcularLiquidacion(
 
   // Periodos que se cobran al desempeñar: los completos + el periodo en curso
   // según el modo de Ajustes (completo, proporcional por días o con gracia).
-  const periodosCobrados = periodosACobrar(empeno, periodosTranscurridos, aFecha, modo);
+  // Interés, almacenaje e IVA corren solo hasta el vencimiento; de ahí en
+  // adelante cada día de atraso se cobra como moratorio (nunca los dos).
+  const diasParaVencer = -diffDias(empeno.fechaVencimiento, aFecha);
+  const fechaCorte = diasParaVencer < 0 ? parseFechaLocal(empeno.fechaVencimiento) : aFecha;
+  const periodosCobrados = periodosACobrar(
+    empeno,
+    periodosDevengados(empeno.fechaInicio, empeno.periodo, fechaCorte),
+    fechaCorte,
+    modo
+  );
 
   const interesAcumulado = interesPorPeriodo * periodosCobrados;
   const almacenajeAcumulado = almacenajePorPeriodo * periodosCobrados;
@@ -97,13 +106,12 @@ export function calcularLiquidacion(
 
   const capitalPendiente = Math.max(0, empeno.montoPrestado - abonoCapital);
 
-  const diasParaVencer = -diffDias(empeno.fechaVencimiento, aFecha);
-  // El retraso se cuenta en días hábiles: domingos y festivos no suman.
+  // Para los días de gracia (remate) el retraso se cuenta en días hábiles.
   const diasAtraso = diasParaVencer < 0 ? diasHabilesDespues(empeno.fechaVencimiento, aFecha, festivos) : 0;
   const vencido = diasAtraso > empeno.diasGracia;
-  // Si el vencimiento cae en domingo o festivo, se puede pagar el día hábil
-  // siguiente sin recargo: ese primer día no genera moratorios.
-  const diasMoratorios = esDiaInhabil(empeno.fechaVencimiento, festivos) ? Math.max(0, diasAtraso - 1) : diasAtraso;
+  // Los moratorios corren por día NATURAL desde el día siguiente al vencimiento.
+  const diasMoratorios = Math.max(0, -diasParaVencer);
+  const moratorios = moratoriosSugeridos({ ...empeno, almacenajePct, ivaPct }, diasMoratorios);
 
   return {
     capital: round2(capitalPendiente),
@@ -112,7 +120,7 @@ export function calcularLiquidacion(
     ivaAcumulado: round2(ivaAcumulado),
     periodosTranscurridos,
     diasTranscurridos: dias,
-    totalDesempeno: round2(capitalPendiente + interesAcumulado + almacenajeAcumulado + ivaAcumulado),
+    totalDesempeno: round2(capitalPendiente + interesAcumulado + almacenajeAcumulado + ivaAcumulado + moratorios),
     totalRefrendo: round2(interesPorPeriodo + almacenajePorPeriodo + ivaPorPeriodo),
     vencido,
     diasParaVencer,
@@ -184,16 +192,9 @@ export const TASA_MINIMA_LIBRE = 6.48;
 export const IVA_FIJO = 8;
 
 /**
- * Moratorios: % del refrendo de un periodo (interés + almacenaje + IVA) que se
- * cobra por CADA día hábil de atraso, desde el primero. Los días de gracia solo
- * cuentan para el remate, no para los moratorios.
- */
-export const TASA_MORATORIOS_DIARIA = 2.5;
-
-/**
  * "Desempeño extemporáneo" que se imprime en la carátula del contrato PROFECO
- * (Cláusula 11e). Es texto del contrato registrado; el cobro en caja usa
- * TASA_MORATORIOS_DIARIA.
+ * (Cláusula 11e). Es texto del contrato registrado; el cobro en caja se
+ * calcula en moratoriosSugeridos.
  */
 export const TASA_EXTEMPORANEO_CONTRATO = 6;
 
@@ -209,18 +210,30 @@ export function cargosPeriodo(e: Pick<Empeno, "montoPrestado" | "tasaInteres" | 
   return { interes, almacenaje, iva };
 }
 
-/**
- * Moratorios que cobra el sistema: se calculan solos según el atraso y no se
- * pueden quitar ni editar en caja (para condonar se usa el descuento, con sus
- * topes por rol). Ej. refrendo de $3,888: $97.20 por día; 2 días = $194.40.
- */
-export function moratoriosSugeridos(
-  e: Pick<Empeno, "montoPrestado" | "tasaInteres" | "almacenajePct" | "ivaPct">,
-  diasMoratorios: number
-): number {
+type CargosEmpeno = Pick<Empeno, "montoPrestado" | "tasaInteres" | "almacenajePct" | "ivaPct" | "periodo">;
+
+/** Cuota diaria SIN redondear: refrendo del periodo (con IVA) ÷ días del periodo (30 si es mensual). */
+function cuotaDiaria(e: CargosEmpeno): number {
   const { interes, almacenaje, iva } = cargosPeriodo(e);
-  const porDia = round2((interes + almacenaje + iva) * (TASA_MORATORIOS_DIARIA / 100));
-  return round2(porDia * Math.max(0, diasMoratorios));
+  return (interes + almacenaje + iva) / DIAS_POR_PERIODO[e.periodo];
+}
+
+/**
+ * Moratorios que cobra el sistema: cuota diaria del refrendo × días NATURALES
+ * de atraso, redondeado al final. La tasa es la del propio contrato (vehículo
+ * 8.64%, tradicional 21.6%…) y ya incluye IVA. No se pueden quitar ni editar en
+ * caja (para condonar se usa el descuento, con sus topes por rol).
+ * Ej. $45,000 al 8.64%: $3,888 ÷ 30 = $129.60 por día; 11 días = $1,425.60.
+ */
+export function moratoriosSugeridos(e: CargosEmpeno, diasMoratorios: number): number {
+  return round2(cuotaDiaria(e) * Math.max(0, diasMoratorios));
+}
+
+/** Nota del desglose: "8.64% ÷ 30 = $129.60 por día × 11 día(s) de atraso". */
+export function notaMoratorios(e: CargosEmpeno, diasMoratorios: number): string {
+  if (diasMoratorios <= 0) return "Sin atraso";
+  const tasa = tasaEfectiva(e.tasaInteres, e.almacenajePct, e.ivaPct).toFixed(2);
+  return `${tasa}% ÷ ${DIAS_POR_PERIODO[e.periodo]} = ${formatMXN(cuotaDiaria(e))} por día × ${diasMoratorios} día(s) de atraso`;
 }
 
 /**

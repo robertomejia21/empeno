@@ -1281,11 +1281,12 @@ export async function crearEmpenoGuiado(
 function mensajeRecordatorio(e: Awaited<ReturnType<typeof obtenerEmpeno>>, festivos: import("@/lib/ajustesBase").ReglasCalculo): string {
   if (!e) return "";
   const calc = calcularLiquidacion(e, undefined, festivos);
-  const venc = calc.vencido ? "venció" : "vence";
+  const moratorios = moratoriosSugeridos(e, calc.diasMoratorios);
+  const venc = calc.diasMoratorios > 0 ? "venció" : "vence";
   return (
     `Hola ${e.cliente.nombre}, le recordamos su empeño *${e.folio}* ` +
     `(${e.prenda.descripcion}) que ${venc} el ${formatFecha(e.fechaVencimiento)}.\n\n` +
-    `• Refrendo (solo interés): ${formatMXN(calc.totalRefrendo)}\n` +
+    `• Refrendo${moratorios > 0 ? ` (incluye ${formatMXN(moratorios)} de moratorios)` : ""}: ${formatMXN(calc.totalRefrendo + moratorios)}\n` +
     `• Liquidar (desempeño): ${formatMXN(calc.totalDesempeno)}\n\n` +
     `Acuda a refrendar o liquidar para conservar su prenda. ¡Gracias!`
   );

@@ -76,7 +76,16 @@ export interface AjustesTienda {
   articulos: Record<string, ArticuloTienda>;
 }
 
+/** Etiqueta manual «No recomendado» de un cliente. */
+export interface ClienteNoRecomendado {
+  motivo: string | null;
+  por: string;
+  fecha: string; // ISO datetime
+}
+
 export interface Ajustes {
+  /** clienteId → etiqueta. Solo se pone y se quita a mano. */
+  noRecomendados: Record<string, ClienteNoRecomendado>;
   direccion: AjustesDireccion;
   folios: AjustesFolios;
   tienda: AjustesTienda;
@@ -107,6 +116,7 @@ export const AJUSTES_DEFAULT: Ajustes = {
   // Periodo de pruebas: los contratos arrancan en el 2000.
   folios: { siguienteEmpeno: 2000 },
   tienda: { articulos: {} },
+  noRecomendados: {},
 };
 
 /** Folio de empeño con el formato del sistema: 2000 → "EM-2000", 7 → "EM-0007". */

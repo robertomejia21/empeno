@@ -1,26 +1,37 @@
-// Clientes destacados: calificación de cada cliente según cómo paga.
+// Clientes destacados: puntaje según cómo paga cada cliente y su tipo.
 //
-// La base son los refrendos SIN atraso (pagados sin moratorios). Suman
-// también los desempeños (liquidó y recuperó su prenda) y el volumen
-// prestado; restan los pagos con moratorios, los contratos vencidos hoy y,
-// sobre todo, las prendas que terminaron en remate.
+// - A: los 10 mejores puntajes (que no sean B ni C) con algún refrendo puntual o desempeño.
+// - B: se atrasan regularmente (al menos 1 de cada 4 pagos, contando los
+//   contratos vencidos hoy).
+// - C: no vuelven por sus artículos: tienen prendas abandonadas (en remate, o
+//   vencidas hace más de 30 días sin pagos) y no han desempeñado más de las
+//   que abandonaron.
+// - No recomendado: SOLO a mano (ajustes.noRecomendados); manda sobre A/B/C.
 import type { Cliente, EmpenoConDetalle, Pago, CalculoLiquidacion } from "./types";
+import type { ClienteNoRecomendado } from "./ajustesBase";
 
-export type NivelCliente = "excelente" | "bueno" | "regular" | "riesgo" | "no_recomendable" | "nuevo";
+export type TipoCliente = "A" | "B" | "C" | "no_recomendado" | "sin_tipo";
 
-export const NIVEL_LABEL: Record<NivelCliente, string> = {
-  excelente: "Excelente",
-  bueno: "Bueno",
-  regular: "Regular",
-  riesgo: "En riesgo",
-  no_recomendable: "No recomendable",
-  nuevo: "Sin historial",
+export const TIPO_LABEL: Record<TipoCliente, string> = {
+  A: "Tipo A",
+  B: "Tipo B",
+  C: "Tipo C",
+  no_recomendado: "No recomendado",
+  sin_tipo: "Sin clasificar",
 };
+
+export const TOP_A = 10;
+/** Proporción de pagos con atraso a partir de la cual el atraso es "regular". */
+const PROPORCION_ATRASO_B = 0.25;
+/** Días naturales vencido y sin pagos para dar la prenda por abandonada. */
+const DIAS_ABANDONO = 30;
 
 export interface CalificacionCliente {
   cliente: Cliente;
   puntaje: number;
-  nivel: NivelCliente;
+  tipo: TipoCliente;
+  /** Etiqueta manual, si la tiene. */
+  noRecomendado: ClienteNoRecomendado | null;
   contratos: number;
   activos: number;
   refrendosPuntuales: number;
@@ -28,6 +39,8 @@ export interface CalificacionCliente {
   abonosParciales: number;
   desempenos: number;
   remates: number;
+  /** Prendas por las que no volvió: en remate o vencidas hace más de 30 días sin pagos. */
+  abandonados: number;
   vencidosHoy: number;
   diasAtrasoMax: number;
   montoPrestado: number;
@@ -55,7 +68,9 @@ export function calificarClientes(
   clientes: Cliente[],
   empenos: EmpenoConDetalle[],
   pagos: Pago[],
-  liquidacion: (e: EmpenoConDetalle) => CalculoLiquidacion
+  liquidacion: (e: EmpenoConDetalle) => CalculoLiquidacion,
+  noRecomendados: Record<string, ClienteNoRecomendado>,
+  ahora: Date = new Date()
 ): CalificacionCliente[] {
   const empPorCliente = new Map<string, EmpenoConDetalle[]>();
   for (const e of empenos) {
@@ -74,7 +89,9 @@ export function calificarClientes(
     pagosPorCliente.set(cid, arr);
   }
 
-  return clientes.map((cliente) => {
+  const limiteAbandono = new Date(ahora.getTime() - DIAS_ABANDONO * 86_400_000).toISOString();
+
+  const cal = clientes.map((cliente): CalificacionCliente => {
     const emps = empPorCliente.get(cliente.id) ?? [];
     const pgs = pagosPorCliente.get(cliente.id) ?? [];
 
@@ -87,13 +104,17 @@ export function calificarClientes(
     const vigentes = emps.filter((e) => e.estado === "activo" || e.estado === "refrendado" || e.estado === "vencido");
     let vencidosHoy = 0;
     let diasAtrasoMax = 0;
+    let sinVolver = 0;
     for (const e of vigentes) {
       const c = liquidacion(e);
       if (c.vencido) {
         vencidosHoy++;
-        diasAtrasoMax = Math.max(diasAtrasoMax, c.diasAtraso);
+        diasAtrasoMax = Math.max(diasAtrasoMax, c.diasMoratorios);
+        const pagoReciente = pgs.some((p) => p.empenoId === e.id && p.fecha >= limiteAbandono);
+        if (c.diasMoratorios > DIAS_ABANDONO && !pagoReciente) sinVolver++;
       }
     }
+    const abandonados = remates + sinVolver;
     const montoPrestado = emps.reduce((s, e) => s + e.montoPrestado, 0);
     const pagosEvaluables = pgs.filter((p) => p.tipo === "refrendo" || p.tipo === "desempeno").length;
     const puntualidad = pagosEvaluables > 0 ? Math.round(((pagosEvaluables - pagosConAtraso) / pagosEvaluables) * 100) : null;
@@ -117,23 +138,23 @@ export function calificarClientes(
     if (emps.length >= 3) motivosPositivos.push(`Cliente recurrente (${emps.length} contratos)`);
     if (pagosConAtraso > 0) motivosNegativos.push(`${plural(pagosConAtraso, "pago")} con moratorios`);
     if (vencidosHoy > 0) motivosNegativos.push(`${plural(vencidosHoy, "contrato")} vencido hoy (${plural(diasAtrasoMax, "día")} de atraso)`);
-    if (remates > 0) motivosNegativos.push(`${plural(remates, "prenda")} perdida en remate`);
+    if (remates > 0) motivosNegativos.push(`${plural(remates, "prenda")} en remate o rematada(s)`);
+    if (sinVolver > 0) motivosNegativos.push(`No ha vuelto por ${plural(sinVolver, "artículo")} (más de ${DIAS_ABANDONO} días vencido, sin pagos)`);
     if (abonosParciales > 0) motivosNegativos.push(`${plural(abonosParciales, "abono parcial", "abonos parciales")} en vez de refrendo completo`);
 
-    const hayHistorial = pgs.length > 0 || desempenos > 0 || remates > 0 || vencidosHoy > 0;
-    let nivel: NivelCliente;
-    if (!hayHistorial) nivel = "nuevo";
-    else if (remates > 0 || puntaje <= -30) nivel = "no_recomendable";
-    else if (puntaje < 0 || vencidosHoy > 0) nivel = "riesgo";
-    else if (puntaje >= 40 && pagosConAtraso === 0) nivel = "excelente";
-    else if (puntaje >= 15) nivel = "bueno";
-    else nivel = "regular";
+    const atrasos = pagosConAtraso + vencidosHoy;
+    const noRecomendado = noRecomendados[cliente.id] ?? null;
+    let tipo: TipoCliente = "sin_tipo"; // el tipo A se asigna al final, con el ranking
+    if (noRecomendado) tipo = "no_recomendado";
+    else if (abandonados > 0 && abandonados >= desempenos) tipo = "C";
+    else if (atrasos > 0 && atrasos / (pagosEvaluables + vencidosHoy) >= PROPORCION_ATRASO_B) tipo = "B";
 
     const fechas = [...pgs.map((p) => p.fecha), ...emps.map((e) => e.creadoEn)].sort();
     return {
       cliente,
       puntaje,
-      nivel,
+      tipo,
+      noRecomendado,
       contratos: emps.length,
       activos: vigentes.length,
       refrendosPuntuales,
@@ -141,6 +162,7 @@ export function calificarClientes(
       abonosParciales,
       desempenos,
       remates,
+      abandonados,
       vencidosHoy,
       diasAtrasoMax,
       montoPrestado,
@@ -150,15 +172,10 @@ export function calificarClientes(
       motivosNegativos,
     };
   });
-}
 
-/** Top: mejores puntajes con historial positivo. Peores: con alguna señal negativa. */
-export function rankings(cal: CalificacionCliente[], n = 10) {
-  const ordenados = cal.slice().sort((a, b) => b.puntaje - a.puntaje || b.montoPrestado - a.montoPrestado);
-  const top = ordenados.filter((c) => c.puntaje > 0 && c.motivosPositivos.length > 0).slice(0, n);
-  const peores = ordenados
-    .filter((c) => c.motivosNegativos.length > 0)
-    .sort((a, b) => a.puntaje - b.puntaje || b.diasAtrasoMax - a.diasAtrasoMax)
-    .slice(0, n);
-  return { ordenados, top, peores };
+  cal.sort((a, b) => b.puntaje - a.puntaje || b.montoPrestado - a.montoPrestado);
+  for (const c of cal.filter((x) => x.tipo === "sin_tipo" && x.puntaje > 0 && x.refrendosPuntuales + x.desempenos > 0).slice(0, TOP_A)) {
+    c.tipo = "A";
+  }
+  return cal;
 }

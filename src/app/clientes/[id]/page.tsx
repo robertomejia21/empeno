@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { obtenerCliente, listarEmpenos, listarPagosCliente } from "@/lib/db/repo";
+import { obtenerCliente, listarEmpenos, listarPagosCliente, obtenerAjustes } from "@/lib/db/repo";
 import { formatFechaHora, aISOLocal } from "@/lib/format";
 import { SelectorPeriodo } from "@/components/SelectorPeriodo";
 import { tasaPorHistorial } from "@/lib/interes";
 import { formatFecha, formatFechaLarga, formatMXN } from "@/lib/format";
 import { Card, CardHeader, PageHeader, LinkButton, Badge, VolverLink } from "@/components/ui";
 import { estadoEmpenoBadge } from "@/components/badges";
-import { FileText, Pencil, Plus, Receipt, TriangleAlert } from "lucide-react";
+import { marcarNoRecomendado, quitarNoRecomendado } from "@/lib/actions";
+import { getUsuarioActual } from "@/lib/session";
+import { ConfirmSubmit } from "@/components/actions-ui";
+import { Ban, FileText, Pencil, Plus, Receipt, TriangleAlert } from "lucide-react";
 
 export default async function ClienteDetalle({
   params,
@@ -29,7 +32,14 @@ export default async function ClienteDetalle({
   const cliente = await obtenerCliente(id);
   if (!cliente) notFound();
 
-  const [empenosAll, pagosAll] = await Promise.all([listarEmpenos(), listarPagosCliente(id)]);
+  const [empenosAll, pagosAll, ajustes, usuario] = await Promise.all([
+    listarEmpenos(),
+    listarPagosCliente(id),
+    obtenerAjustes(),
+    getUsuarioActual(),
+  ]);
+  const etiqueta = ajustes.noRecomendados[id];
+  const puedeEtiquetar = !!usuario && usuario.rol !== "invitado";
   const empenosCliente = empenosAll.filter((e) => e.clienteId === id);
   const previos = empenosCliente.length;
   // Filtro de periodo: empeños por fecha de alta, pagos por fecha de pago.
@@ -72,6 +82,23 @@ export default async function ClienteDetalle({
           </div>
         }
       />
+
+      {etiqueta && (
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
+          <p className="flex min-w-0 items-start gap-2.5">
+            <Ban className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span className="min-w-0 break-words">
+              <strong>Cliente No recomendado</strong>
+              {etiqueta.motivo && `: ${etiqueta.motivo}`} · etiquetado por {etiqueta.por} el {formatFecha(etiqueta.fecha)}
+            </span>
+          </p>
+          {puedeEtiquetar && (
+            <form action={quitarNoRecomendado.bind(null, id)}>
+              <ConfirmSubmit variante="secondary" tamano="sm" confirmacion="¿Quitar la etiqueta No recomendado?">Quitar etiqueta</ConfirmSubmit>
+            </form>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-6 md:grid-cols-3">
         <Card className="min-w-0 md:col-span-2">
@@ -125,6 +152,21 @@ export default async function ClienteDetalle({
                 </p>
               )}
             </div>
+            {puedeEtiquetar && !etiqueta && (
+              <form action={marcarNoRecomendado} className="space-y-2 border-t border-border pt-4">
+                <input type="hidden" name="clienteId" value={id} />
+                <input
+                  name="motivo"
+                  maxLength={200}
+                  placeholder="Motivo (opcional)"
+                  aria-label="Motivo"
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+                <ConfirmSubmit variante="secondary" tamano="sm" confirmacion="¿Etiquetar a este cliente como No recomendado?">
+                  <Ban className="h-3.5 w-3.5" aria-hidden /> Marcar No recomendado
+                </ConfirmSubmit>
+              </form>
+            )}
           </div>
         </Card>
       </div>

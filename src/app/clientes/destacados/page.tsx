@@ -1,53 +1,70 @@
 import Link from "next/link";
-import { listarClientes, listarEmpenos, listarPagos, obtenerReglasCalculo } from "@/lib/db/repo";
+import { listarClientes, listarEmpenos, listarPagos, obtenerAjustes, obtenerReglasCalculo } from "@/lib/db/repo";
 import { calcularLiquidacion } from "@/lib/interes";
-import { calificarClientes, rankings, NIVEL_LABEL, type CalificacionCliente, type NivelCliente } from "@/lib/clientesDestacados";
+import { calificarClientes, TIPO_LABEL, type CalificacionCliente, type TipoCliente } from "@/lib/clientesDestacados";
+import { marcarNoRecomendado, quitarNoRecomendado } from "@/lib/actions";
+import { getUsuarioActual } from "@/lib/session";
+import { ConfirmSubmit } from "@/components/actions-ui";
 import { formatMXN, formatFecha } from "@/lib/format";
 import { Card, CardHeader, PageHeader, Badge, EmptyState, SearchForm, ResumenChips, VolverLink } from "@/components/ui";
 import { coincideTexto } from "@/lib/buscar";
-import { ThumbsDown, ThumbsUp, Trophy, TriangleAlert } from "lucide-react";
+import { Ban, Clock, PackageX, ThumbsDown, ThumbsUp, Trophy } from "lucide-react";
 
-const TONO_NIVEL: Record<NivelCliente, "success" | "primary" | "muted" | "warning" | "danger" | "info"> = {
-  excelente: "success",
-  bueno: "primary",
-  regular: "muted",
-  riesgo: "warning",
-  no_recomendable: "danger",
-  nuevo: "info",
+const TONO_TIPO: Record<TipoCliente, "success" | "muted" | "warning" | "danger" | "info"> = {
+  A: "success",
+  B: "warning",
+  C: "info",
+  no_recomendado: "danger",
+  sin_tipo: "muted",
 };
 
 const FILTROS: { valor: string; label: string }[] = [
   { valor: "", label: "Todos" },
-  { valor: "excelente", label: "Excelentes" },
-  { valor: "bueno", label: "Buenos" },
-  { valor: "regular", label: "Regulares" },
-  { valor: "riesgo", label: "En riesgo" },
-  { valor: "no_recomendable", label: "No recomendables" },
-  { valor: "nuevo", label: "Sin historial" },
+  { valor: "A", label: "Tipo A" },
+  { valor: "B", label: "Tipo B" },
+  { valor: "C", label: "Tipo C" },
+  { valor: "no_recomendado", label: "No recomendados" },
+  { valor: "sin_tipo", label: "Sin clasificar" },
 ];
+
+/** Clientes que se muestran por tarjeta; el resto se ve en la lista filtrada. */
+const MAX_TARJETA = 10;
+
+const campoCls =
+  "min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
 export default async function ClientesDestacadosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; nivel?: string }>;
+  searchParams: Promise<{ q?: string; tipo?: string }>;
 }) {
-  const { q, nivel } = await searchParams;
-  const [clientes, empenos, pagos, reglas] = await Promise.all([
+  const { q, tipo } = await searchParams;
+  const [clientes, empenos, pagos, reglas, ajustes, usuario] = await Promise.all([
     listarClientes(),
     listarEmpenos(),
     listarPagos(),
     obtenerReglasCalculo(),
+    obtenerAjustes(),
+    getUsuarioActual(),
   ]);
-  const cal = calificarClientes(clientes, empenos, pagos, (e) => calcularLiquidacion(e, undefined, reglas));
-  const { ordenados, top, peores } = rankings(cal);
+  const cal = calificarClientes(clientes, empenos, pagos, (e) => calcularLiquidacion(e, undefined, reglas), ajustes.noRecomendados);
+  const puedeEtiquetar = !!usuario && usuario.rol !== "invitado";
+  const deTipo = (x: TipoCliente) => cal.filter((c) => c.tipo === x);
+  const tipoA = deTipo("A");
+  const tipoB = deTipo("B").sort((a, b) => a.puntaje - b.puntaje);
+  const tipoC = deTipo("C").sort((a, b) => b.abandonados - a.abandonados || a.puntaje - b.puntaje);
+  const noRecomendados = deTipo("no_recomendado");
+  const porNombre = cal
+    .filter((c) => !c.noRecomendado)
+    .map((c) => ({ id: c.cliente.id, nombre: `${c.cliente.nombre} ${c.cliente.apellidoPaterno} ${c.cliente.apellidoMaterno}`.trim() }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 
   const t = (q ?? "").trim();
-  const lista = ordenados.filter(
+  const lista = cal.filter(
     (c) =>
-      (!nivel || c.nivel === nivel) &&
+      (!tipo || c.tipo === tipo) &&
       (!t || coincideTexto([c.cliente.nombre, c.cliente.apellidoPaterno, c.cliente.apellidoMaterno, c.cliente.telefono], t))
   );
-  const cuenta = (n: NivelCliente) => cal.filter((c) => c.nivel === n).length;
 
   return (
     <div>
@@ -56,71 +73,107 @@ export default async function ClientesDestacadosPage({
       </div>
       <PageHeader
         title="Clientes destacados"
-        subtitle="Calificación por refrendos sin atraso, desempeños, moratorios y remates"
+        subtitle="Tipos A, B y C según cómo pagan; «No recomendado» se etiqueta a mano"
       />
       <ResumenChips
         items={[
-          { label: "Excelentes", valor: cuenta("excelente"), tono: "success" },
-          { label: "Buenos", valor: cuenta("bueno"), tono: "primary" },
-          { label: "En riesgo", valor: cuenta("riesgo"), tono: "warning" },
-          { label: "No recomendables", valor: cuenta("no_recomendable"), tono: "danger" },
+          { label: "Tipo A", valor: tipoA.length, tono: "success" },
+          { label: "Tipo B", valor: tipoB.length, tono: "warning" },
+          { label: "Tipo C", valor: tipoC.length, tono: "info" },
+          { label: "No recomendados", valor: noRecomendados.length, tono: "danger" },
         ]}
       />
 
       <div className="grid gap-6 xl:grid-cols-2">
+        <TarjetaTipo
+          tipo="A"
+          icono={<Trophy className="h-4 w-4 text-success" aria-hidden />}
+          titulo="Tipo A · Top 10"
+          subtitulo="Los 10 mejores: pagan a tiempo y vuelven"
+          clientes={tipoA}
+          vacio="Aparecerán cuando registren refrendos sin atraso o desempeños."
+        />
+        <TarjetaTipo
+          tipo="B"
+          icono={<Clock className="h-4 w-4 text-warning" aria-hidden />}
+          titulo="Tipo B · Se atrasan regularmente"
+          subtitulo="Al menos 1 de cada 4 pagos con atraso, o con contratos vencidos hoy"
+          clientes={tipoB}
+          vacio="Ningún cliente se atrasa con regularidad."
+        />
+        <TarjetaTipo
+          tipo="C"
+          icono={<PackageX className="h-4 w-4 text-info" aria-hidden />}
+          titulo="Tipo C · No vuelven por sus artículos"
+          subtitulo="Prendas en remate o vencidas hace más de 30 días sin pagos, y casi no desempeñan"
+          clientes={tipoC}
+          vacio="Ningún cliente ha abandonado sus prendas."
+        />
         <Card>
           <CardHeader
             title={
               <span className="flex items-center gap-2">
-                <Trophy className="h-4 w-4 text-success" aria-hidden /> Top 10 · los mejores clientes
+                <Ban className="h-4 w-4 text-danger" aria-hidden /> No recomendados
               </span>
             }
-            subtitle="Pagan a tiempo y vuelven: candidatos a mejores tasas y montos"
+            subtitle="Solo los que el personal etiqueta a mano"
           />
-          {top.length === 0 ? (
-            <EmptyState titulo="Aún no hay clientes con historial positivo" descripcion="Aparecerán cuando registren refrendos sin atraso o desempeños." />
-          ) : (
-            <ol className="divide-y divide-border/60">
-              {top.map((c, i) => (
-                <FilaRanking key={c.cliente.id} c={c} lugar={i + 1} positivo />
-              ))}
-            </ol>
+          {puedeEtiquetar && (
+            <form action={marcarNoRecomendado} className="flex flex-wrap gap-2 border-b border-border px-4 py-3 sm:px-6">
+              <select name="clienteId" required defaultValue="" aria-label="Cliente" className={`${campoCls} flex-1 basis-48`}>
+                <option value="" disabled>Elige un cliente…</option>
+                {porNombre.map((c) => (
+                  <option key={c.id} value={c.id}>{c.nombre}</option>
+                ))}
+              </select>
+              <input name="motivo" maxLength={200} placeholder="Motivo (opcional)" aria-label="Motivo" className={`${campoCls} flex-1 basis-40`} />
+              <ConfirmSubmit variante="danger" confirmacion="¿Etiquetar a este cliente como No recomendado?">Etiquetar</ConfirmSubmit>
+            </form>
           )}
-        </Card>
-
-        <Card>
-          <CardHeader
-            title={
-              <span className="flex items-center gap-2">
-                <TriangleAlert className="h-4 w-4 text-danger" aria-hidden /> Los 10 peores · no se recomiendan
-              </span>
-            }
-            subtitle="Atrasos, contratos vencidos o prendas perdidas en remate"
-          />
-          {peores.length === 0 ? (
-            <EmptyState titulo="Sin clientes con señales negativas" descripcion="Nadie tiene moratorios, vencidos ni remates. ¡Bien!" />
+          {noRecomendados.length === 0 ? (
+            <EmptyState titulo="Sin clientes etiquetados" descripcion="Nadie está marcado como No recomendado." />
           ) : (
-            <ol className="divide-y divide-border/60">
-              {peores.map((c, i) => (
-                <FilaRanking key={c.cliente.id} c={c} lugar={i + 1} positivo={false} />
+            <ul className="divide-y divide-border/60">
+              {noRecomendados.map((c) => (
+                <li key={c.cliente.id} className="flex items-start justify-between gap-3 px-4 py-3 sm:px-6">
+                  <div className="min-w-0">
+                    <Link href={`/clientes/${c.cliente.id}`} className="font-medium text-foreground hover:text-primary">
+                      {c.cliente.nombre} {c.cliente.apellidoPaterno}
+                    </Link>
+                    <p className="mt-0.5 break-words text-sm text-foreground">{c.noRecomendado?.motivo ?? "Sin motivo capturado"}</p>
+                    {c.noRecomendado && (
+                      <p className="mt-0.5 text-xs text-muted">
+                        Etiquetado por {c.noRecomendado.por} · {formatFecha(c.noRecomendado.fecha)}
+                      </p>
+                    )}
+                  </div>
+                  {puedeEtiquetar && (
+                    <form action={quitarNoRecomendado.bind(null, c.cliente.id)} className="shrink-0">
+                      <ConfirmSubmit variante="secondary" tamano="sm" confirmacion={`¿Quitar la etiqueta No recomendado a ${c.cliente.nombre} ${c.cliente.apellidoPaterno}?`}>
+                        Quitar
+                      </ConfirmSubmit>
+                    </form>
+                  )}
+                </li>
               ))}
-            </ol>
+            </ul>
           )}
         </Card>
       </div>
 
+      <div id="lista" className="scroll-mt-20" />
       <Card className="mt-6">
         <CardHeader
           title="Lista completa"
           subtitle={`${lista.length} de ${cal.length} cliente(s) · ordenados por puntaje`}
         />
         <div className="flex flex-wrap items-center gap-3 px-4 pt-4 sm:px-6">
-          <SearchForm q={q} placeholder="Buscar cliente…" ocultos={{ nivel }} />
+          <SearchForm q={q} placeholder="Buscar cliente…" ocultos={{ tipo }} />
           <div className="flex flex-wrap gap-1.5">
             {FILTROS.map((f) => {
-              const activo = (nivel ?? "") === f.valor;
+              const activo = (tipo ?? "") === f.valor;
               const sp = new URLSearchParams();
-              if (f.valor) sp.set("nivel", f.valor);
+              if (f.valor) sp.set("tipo", f.valor);
               if (t) sp.set("q", t);
               const qs = sp.toString();
               return (
@@ -146,7 +199,7 @@ export default async function ClientesDestacadosPage({
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
                   <th className="px-5 py-3 font-medium">#</th>
                   <th className="px-5 py-3 font-medium">Cliente</th>
-                  <th className="px-5 py-3 font-medium">Nivel</th>
+                  <th className="px-5 py-3 font-medium">Tipo</th>
                   <th className="px-5 py-3 text-right font-medium">Puntaje</th>
                   <th className="px-5 py-3 text-right font-medium">Sin atraso</th>
                   <th className="px-5 py-3 text-right font-medium">Con atraso</th>
@@ -159,7 +212,7 @@ export default async function ClientesDestacadosPage({
               <tbody className="divide-y divide-border/60">
                 {lista.map((c) => (
                   <tr key={c.cliente.id} className="align-top hover:bg-surface-2">
-                    <td className="px-5 py-3 text-muted tabular-nums">{ordenados.indexOf(c) + 1}</td>
+                    <td className="px-5 py-3 text-muted tabular-nums">{cal.indexOf(c) + 1}</td>
                     <td className="px-5 py-3">
                       <Link href={`/clientes/${c.cliente.id}`} className="font-medium text-foreground hover:text-primary">
                         {c.cliente.nombre} {c.cliente.apellidoPaterno} {c.cliente.apellidoMaterno}
@@ -168,8 +221,8 @@ export default async function ClientesDestacadosPage({
                         {c.ultimoMovimiento ? `Último movimiento ${formatFecha(c.ultimoMovimiento.slice(0, 10))}` : "Sin movimientos"}
                       </p>
                     </td>
-                    <td className="px-5 py-3">
-                      <Badge tono={TONO_NIVEL[c.nivel]}>{NIVEL_LABEL[c.nivel]}</Badge>
+                    <td className="px-5 py-3 whitespace-nowrap">
+                      <Badge tono={TONO_TIPO[c.tipo]}>{TIPO_LABEL[c.tipo]}</Badge>
                     </td>
                     <td className={`px-5 py-3 text-right font-semibold tabular-nums ${c.puntaje < 0 ? "text-danger" : "text-foreground"}`}>{c.puntaje}</td>
                     <td className="px-5 py-3 text-right tabular-nums">{c.refrendosPuntuales}</td>
@@ -187,7 +240,7 @@ export default async function ClientesDestacadosPage({
           </div>
         )}
         <p className="border-t border-border px-5 py-3 text-xs text-muted">
-          Cómo se calcula: +10 por refrendo sin moratorios · +12 por desempeño · +1 por cada $10,000 prestados (máx. 10) · −15 por
+          Tipo: si cumple B y C, queda como C; A son los 10 mejores puntajes entre los demás. Puntaje: +10 por refrendo sin moratorios · +12 por desempeño · +1 por cada $10,000 prestados (máx. 10) · −15 por
           pago con moratorios · −3 por abono parcial · −20 por contrato vencido hoy · −40 por prenda en remate.
         </p>
       </Card>
@@ -213,23 +266,53 @@ function Motivos({ c }: { c: CalificacionCliente }) {
   );
 }
 
-function FilaRanking({ c, lugar, positivo }: { c: CalificacionCliente; lugar: number; positivo: boolean }) {
+function TarjetaTipo({
+  tipo, icono, titulo, subtitulo, clientes, vacio,
+}: {
+  tipo: TipoCliente;
+  icono: React.ReactNode;
+  titulo: string;
+  subtitulo: string;
+  clientes: CalificacionCliente[];
+  vacio: string;
+}) {
+  return (
+    <Card>
+      <CardHeader title={<span className="flex items-center gap-2">{icono} {titulo}</span>} subtitle={subtitulo} />
+      {clientes.length === 0 ? (
+        <EmptyState titulo="Sin clientes de este tipo" descripcion={vacio} />
+      ) : (
+        <ol className="divide-y divide-border/60">
+          {clientes.slice(0, MAX_TARJETA).map((c, i) => (
+            <FilaRanking key={c.cliente.id} c={c} lugar={i + 1} />
+          ))}
+        </ol>
+      )}
+      {clientes.length > MAX_TARJETA && (
+        <p className="border-t border-border px-4 py-3 text-sm sm:px-6">
+          <Link href={`/clientes/destacados?tipo=${tipo}#lista`} className="font-medium text-primary hover:underline">
+            Ver los {clientes.length}
+          </Link>
+        </p>
+      )}
+    </Card>
+  );
+}
+
+function FilaRanking({ c, lugar }: { c: CalificacionCliente; lugar: number }) {
   return (
     <li className="flex items-start gap-3 px-4 py-3 sm:px-6">
       <span
         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-          positivo ? (lugar <= 3 ? "bg-success text-white" : "bg-success-soft text-success") : "bg-danger-soft text-danger"
+          c.tipo === "A" ? (lugar <= 3 ? "bg-success text-white" : "bg-success-soft text-success") : "bg-surface-2 text-muted"
         }`}
       >
         {lugar}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/clientes/${c.cliente.id}`} className="font-medium text-foreground hover:text-primary">
-            {c.cliente.nombre} {c.cliente.apellidoPaterno}
-          </Link>
-          <Badge tono={TONO_NIVEL[c.nivel]}>{NIVEL_LABEL[c.nivel]}</Badge>
-        </div>
+        <Link href={`/clientes/${c.cliente.id}`} className="font-medium text-foreground hover:text-primary">
+          {c.cliente.nombre} {c.cliente.apellidoPaterno}
+        </Link>
         <p className="mt-0.5 text-xs text-muted">
           {c.contratos} contrato(s) · {formatMXN(c.montoPrestado)} prestados
           {c.puntualidad != null && ` · ${c.puntualidad}% puntual`}

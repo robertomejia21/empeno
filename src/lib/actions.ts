@@ -287,6 +287,44 @@ export async function actualizarCliente(id: string, form: FormData) {
   redirect(`/clientes/${id}`);
 }
 
+/**
+ * Etiqueta manual «No recomendado». Lee la lista directo de la tabla (sin caer
+ * en valores por defecto) para que un fallo de lectura no borre las demás.
+ */
+async function cambiarNoRecomendado(clienteId: string, etiqueta: { motivo: string | null } | null) {
+  const u = await getUsuarioActual();
+  if (!u || u.rol === "invitado") return;
+  if (!puedeAcceder(u.rol, "/clientes")) throw new Error("No autorizado.");
+  const cliente = await obtenerCliente(clienteId);
+  if (!cliente) throw new Error("Cliente no encontrado.");
+  let lista: Ajustes["noRecomendados"];
+  if (supabaseConfigured) {
+    const { data, error } = await getServerSupabase().from("ajustes").select("valor").eq("clave", "noRecomendados").maybeSingle();
+    if (error) throw error;
+    lista = { ...((data?.valor as Ajustes["noRecomendados"]) ?? {}) };
+  } else {
+    lista = { ...getStore().ajustes.noRecomendados };
+  }
+  if (etiqueta) lista[clienteId] = { motivo: etiqueta.motivo, por: u.nombre, fecha: new Date().toISOString() };
+  else delete lista[clienteId];
+  await escribirAjuste("noRecomendados", lista, u.nombre);
+  await bitacoraAuto(
+    etiqueta ? "Cliente marcado como No recomendado" : "Cliente ya no es No recomendado",
+    `${cliente.nombre} ${cliente.apellidoPaterno}${etiqueta?.motivo ? ` · ${etiqueta.motivo}` : ""}`,
+    null
+  );
+  revalidatePath("/clientes/destacados");
+  revalidatePath(`/clientes/${clienteId}`);
+}
+
+export async function marcarNoRecomendado(form: FormData) {
+  await cambiarNoRecomendado(s(form, "clienteId"), { motivo: sn(form, "motivo") });
+}
+
+export async function quitarNoRecomendado(clienteId: string) {
+  await cambiarNoRecomendado(clienteId, null);
+}
+
 // ----------------- INE / FOTO DE CLIENTE (IA) -----------------
 
 /** Lee una INE (imagen dataURL) con IA y devuelve los datos para autollenar. */

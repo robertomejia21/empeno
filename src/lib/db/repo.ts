@@ -437,10 +437,12 @@ export async function obtenerAjustes(): Promise<Ajustes> {
   const horario = porClave.get("horario") as Partial<typeof AJUSTES_DEFAULT.horario> | undefined;
   const folios = porClave.get("folios") as Partial<typeof AJUSTES_DEFAULT.folios> | undefined;
   const tienda = porClave.get("tienda") as Partial<typeof AJUSTES_DEFAULT.tienda> | undefined;
+  const noRecomendados = porClave.get("noRecomendados") as typeof AJUSTES_DEFAULT.noRecomendados | undefined;
   const H = AJUSTES_DEFAULT.horario;
   return {
     folios: { ...AJUSTES_DEFAULT.folios, ...(folios ?? {}) },
     tienda: { articulos: { ...(tienda?.articulos ?? {}) } },
+    noRecomendados: { ...(noRecomendados ?? {}) },
     horario: {
       lunesViernes: { ...H.lunesViernes, ...(horario?.lunesViernes ?? {}) },
       sabado: { ...H.sabado, ...(horario?.sabado ?? {}) },

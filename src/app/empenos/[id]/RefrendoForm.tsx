@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { CalendarDays, HandCoins, ShieldCheck, TriangleAlert } from "lucide-react";
 import { formatMXN, formatFecha } from "@/lib/format";
-import { TASA_MORATORIOS } from "@/lib/interes";
 import { ConfirmSubmit } from "@/components/actions-ui";
 import { DesgloseCobro, notaMoratorios } from "./DesgloseCobro";
 
@@ -35,7 +34,7 @@ export function RefrendoForm({
   almacenaje,
   iva,
   moratorios,
-  diasAtraso,
+  diasMoratorios,
   capitalPendiente,
   proximoVencInhabil,
   abonos,
@@ -48,7 +47,7 @@ export function RefrendoForm({
   iva: number;
   /** Calculados por el sistema; el servidor vuelve a calcularlos y no acepta otro valor. */
   moratorios: number;
-  diasAtraso: number;
+  diasMoratorios: number;
   capitalPendiente: number;
   proximoVencInhabil?: boolean;
   abonos: AbonosRefrendoInfo;
@@ -189,7 +188,7 @@ export function RefrendoForm({
                   { concepto: "Intereses", monto: pend.intereses, siempre: true },
                   { concepto: "Almacenaje (resguardo)", monto: pend.almacenaje, siempre: true },
                   { concepto: "IVA", monto: pend.iva, siempre: true },
-                  { concepto: "Moratorios", monto: pend.moratorios, siempre: true, bloqueado: true, nota: notaMoratorios(moratorios, diasAtraso, TASA_MORATORIOS) },
+                  { concepto: "Moratorios", monto: pend.moratorios, siempre: true, bloqueado: true, nota: notaMoratorios(moratorios, diasMoratorios) },
                 ]}
               />
               <dl className="rounded-lg border border-border bg-surface text-sm">
@@ -215,7 +214,7 @@ export function RefrendoForm({
                 { concepto: "Intereses", monto: interes, siempre: true },
                 { concepto: "Almacenaje (resguardo)", monto: almacenaje, siempre: true },
                 { concepto: "IVA", monto: iva, siempre: true },
-                { concepto: "Moratorios", monto: moratorios, siempre: true, bloqueado: true, nota: notaMoratorios(moratorios, diasAtraso, TASA_MORATORIOS) },
+                { concepto: "Moratorios", monto: moratorios, siempre: true, bloqueado: true, nota: notaMoratorios(moratorios, diasMoratorios) },
                 { concepto: "Gastos admin.", monto: n(v.gastosAdmin) },
                 { concepto: "Abono a capital", monto: abonoCap },
                 { concepto: "Abonos previos al refrendo", monto: abonos.total, resta: true },

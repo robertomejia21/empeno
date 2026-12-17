@@ -586,7 +586,7 @@ export async function refrendarEmpeno(id: string, form?: FormData) {
   const { interes: interesP, almacenaje: almacenajeP, iva: ivaP } = cargosPeriodo(e);
   // Moratorios: los calcula el sistema según el atraso; no se aceptan del formulario.
   const calcRef = calcularLiquidacion(e, undefined, await obtenerReglasCalculo());
-  const moratorios = moratoriosSugeridos(e.montoPrestado, calcRef.vencido);
+  const moratorios = moratoriosSugeridos(e, calcRef.diasMoratorios);
 
   const g = (k: string) => {
     const v = parseFloat(((form?.get(k) as string) ?? "").replace(/,/g, ""));
@@ -779,7 +779,7 @@ export async function desempenarEmpeno(id: string, form?: FormData) {
     return Number.isFinite(v) && v > 0 ? v : 0;
   };
   // Moratorios: los calcula el sistema según el atraso; no se aceptan del formulario.
-  const moratorios = moratoriosSugeridos(e.montoPrestado, calc.vencido);
+  const moratorios = moratoriosSugeridos(e, calc.diasMoratorios);
   const gastosAdmin = g("gastosAdmin");
   const rentaGps = g("rentaGps");
   const rentaSeguro = g("rentaSeguro");

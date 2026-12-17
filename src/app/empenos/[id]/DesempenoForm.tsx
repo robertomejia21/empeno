@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { formatMXN } from "@/lib/format";
-import { TASA_MORATORIOS } from "@/lib/interes";
 import { ConfirmSubmit } from "@/components/actions-ui";
 import { DesgloseCobro, notaMoratorios } from "./DesgloseCobro";
 
@@ -32,7 +31,7 @@ export function DesempenoForm({
   almacenaje,
   iva,
   moratorios,
-  diasAtraso,
+  diasMoratorios,
   abonosRefrendo = 0,
   conExtras = true,
 }: {
@@ -44,7 +43,7 @@ export function DesempenoForm({
   almacenaje: number;
   iva: number;
   moratorios: number;
-  diasAtraso: number;
+  diasMoratorios: number;
   /** Abonos parciales hechos al refrendo pendiente (se descuentan al liquidar). */
   abonosRefrendo?: number;
   /** Muestra los cargos de GPS, seguro, pensión, etc. */
@@ -93,7 +92,7 @@ export function DesempenoForm({
               { concepto: "Intereses", monto: interes, siempre: true },
               { concepto: "Almacenaje (resguardo)", monto: almacenaje, siempre: true },
               { concepto: "IVA", monto: iva, siempre: true },
-              { concepto: "Moratorios", monto: moratorios, siempre: true, bloqueado: true, nota: notaMoratorios(moratorios, diasAtraso, TASA_MORATORIOS) },
+              { concepto: "Moratorios", monto: moratorios, siempre: true, bloqueado: true, nota: notaMoratorios(moratorios, diasMoratorios) },
               ...EXTRAS.map(([k, label]) => ({ concepto: label, monto: n(extras[k]) })),
               { concepto: "Descuento", monto: n(descuento), resta: true },
             ]}

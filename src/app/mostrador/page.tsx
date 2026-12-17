@@ -247,7 +247,7 @@ function Expediente({ e, q, festivos }: { e: EmpenoConDetalle; q: string; festiv
 }
 
 async function FormRefrendo({ e, calc }: { e: EmpenoConDetalle; calc: CalculoLiquidacion }) {
-  const abonos = await infoAbonosRefrendo(e, moratoriosSugeridos(e.montoPrestado, calc.vencido));
+  const abonos = await infoAbonosRefrendo(e, moratoriosSugeridos(e, calc.diasMoratorios));
   return (
     <Card>
       <CardHeader title="Refrendo o abono" subtitle="Renueva el periodo o registra un abono parcial" />
@@ -257,8 +257,8 @@ async function FormRefrendo({ e, calc }: { e: EmpenoConDetalle; calc: CalculoLiq
           accion={refrendarEmpeno.bind(null, e.id)}
           metodoDefault={e.metodoPago}
           {...cargosPeriodo(e)}
-          moratorios={moratoriosSugeridos(e.montoPrestado, calc.vencido)}
-          diasAtraso={calc.diasAtraso}
+          moratorios={moratoriosSugeridos(e, calc.diasMoratorios)}
+          diasMoratorios={calc.diasMoratorios}
           capitalPendiente={calc.capital}
           abonos={abonos}
         />
@@ -268,7 +268,7 @@ async function FormRefrendo({ e, calc }: { e: EmpenoConDetalle; calc: CalculoLiq
 }
 
 async function FormDesempeno({ e, calc }: { e: EmpenoConDetalle; calc: CalculoLiquidacion }) {
-  const abonos = await infoAbonosRefrendo(e, moratoriosSugeridos(e.montoPrestado, calc.vencido));
+  const abonos = await infoAbonosRefrendo(e, moratoriosSugeridos(e, calc.diasMoratorios));
   return (
     <Card>
       <CardHeader title="Desempeño (liquidación)" subtitle="El cliente recupera su prenda" />
@@ -281,8 +281,8 @@ async function FormDesempeno({ e, calc }: { e: EmpenoConDetalle; calc: CalculoLi
           interes={calc.interesAcumulado}
           almacenaje={calc.almacenajeAcumulado}
           iva={calc.ivaAcumulado}
-          moratorios={moratoriosSugeridos(e.montoPrestado, calc.vencido)}
-          diasAtraso={calc.diasAtraso}
+          moratorios={moratoriosSugeridos(e, calc.diasMoratorios)}
+          diasMoratorios={calc.diasMoratorios}
           abonosRefrendo={abonos.total}
           conExtras={false}
         />

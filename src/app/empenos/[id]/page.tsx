@@ -35,7 +35,7 @@ export default async function EmpenoDetalle({
   if (!empeno) notFound();
 
   const calc = calcularLiquidacion(empeno, undefined, festivos);
-  const moratorios = moratoriosSugeridos(empeno.montoPrestado, calc.vencido);
+  const moratorios = moratoriosSugeridos(empeno, calc.diasMoratorios);
   const activo = empeno.estado === "activo" || empeno.estado === "refrendado";
   const estadoMostrar = activo && calc.vencido ? "vencido" : empeno.estado;
 
@@ -153,7 +153,7 @@ export default async function EmpenoDetalle({
                   metodoDefault={empeno.metodoPago}
                   {...cargosPeriodo(empeno)}
                   moratorios={moratorios}
-                  diasAtraso={calc.diasAtraso}
+                  diasMoratorios={calc.diasMoratorios}
                   capitalPendiente={calc.capital}
                   proximoVencInhabil={proximoVencInhabil}
                   abonos={abonosRef}
@@ -167,7 +167,7 @@ export default async function EmpenoDetalle({
                   almacenaje={calc.almacenajeAcumulado}
                   iva={calc.ivaAcumulado}
                   moratorios={moratorios}
-                  diasAtraso={calc.diasAtraso}
+                  diasMoratorios={calc.diasMoratorios}
                   abonosRefrendo={abonosRef.total}
                 />
               </div>

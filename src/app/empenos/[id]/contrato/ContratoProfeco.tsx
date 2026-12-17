@@ -3,7 +3,7 @@ import type { EmpenoConDetalle, CalculoLiquidacion } from "@/lib/types";
 import { formatMXN, formatFecha, formatFechaLarga, formatPorcentaje } from "@/lib/format";
 import { pesosALetras } from "@/lib/letras";
 import { PROVEEDOR, PROFECO, periodosPorAnio } from "@/lib/negocio";
-import { TASA_MORATORIOS, catPorTipo, sumarPeriodos } from "@/lib/interes";
+import { TASA_EXTEMPORANEO_CONTRATO, catPorTipo, sumarPeriodos } from "@/lib/interes";
 
 const periodoLabel: Record<string, string> = { mensual: "mensual", quincenal: "quincenal", semanal: "semanal", diario: "diario" };
 
@@ -113,7 +113,7 @@ export function ContratoProfeco({ empeno, qrPrenda, horario }: { empeno: EmpenoC
               Comisión por Avalúo: $______ [Claus. 11 b)]<br />
               Comisión por Comercialización ____% [Claus. 11 c)]<br />
               Comisión por reposición de contrato $______ [Claus. 11 d)]<br />
-              Desempeño Extemporáneo <strong>{formatPorcentaje(TASA_MORATORIOS)}</strong> [Claus. 11 e)]<br />
+              Desempeño Extemporáneo <strong>{formatPorcentaje(TASA_EXTEMPORANEO_CONTRATO)}</strong> [Claus. 11 e)]<br />
               Gastos de administración $______ [Claus. 11 f)]
             </td>
           </tr>

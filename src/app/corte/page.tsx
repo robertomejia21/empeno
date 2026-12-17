@@ -2,10 +2,14 @@ import { listarMovimientos, listarCortes } from "@/lib/db/repo";
 import { registrarMovimiento, registrarCorte } from "@/lib/actions";
 import { formatMXN, formatFecha, formatFechaLarga, hoyISO } from "@/lib/format";
 import { Card, CardHeader, PageHeader, Button, Field, SelectField, TextArea, ResumenChips } from "@/components/ui";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
-export default async function CortePage() {
+export default async function CortePage({ searchParams }: { searchParams: Promise<{ pag?: string }> }) {
+  const sp = await searchParams;
   const [movs, cortes] = await Promise.all([listarMovimientos(), listarCortes()]);
   const hoy = hoyISO();
+  const pg = paginar(cortes, sp.pag);
 
   // Las transferencias son movimiento bancario, no efectivo físico — no
   // cuentan para lo que debería haber en el cajón al contar.
@@ -105,7 +109,7 @@ export default async function CortePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {cortes.map((c) => (
+                {pg.items.map((c) => (
                   <tr key={c.id} className="hover:bg-surface-2">
                     <td className="px-5 py-3 text-muted">{formatFecha(c.fecha)}</td>
                     <td className="px-5 py-3 text-foreground">{c.usuarioNombre ?? "—"}</td>
@@ -118,6 +122,7 @@ export default async function CortePage() {
                 ))}
               </tbody>
             </table>
+            <Paginacion p={pg} unidad="corte(s)" href={(n) => urlPagina("/corte", sp, n)} className="border-t border-border" />
           </div>
         )}
       </Card>

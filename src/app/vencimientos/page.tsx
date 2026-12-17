@@ -3,8 +3,16 @@ import { listarEmpenos, obtenerReglasCalculo } from "@/lib/db/repo";
 import { calcularLiquidacion } from "@/lib/interes";
 import { formatMXN, formatFecha } from "@/lib/format";
 import { Card, CardHeader, PageHeader, Badge, ResumenChips, EmptyState } from "@/components/ui";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
-export default async function VencimientosPage() {
+export default async function VencimientosPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const sp = await searchParams;
+  const g = (param: string) => ({ pag: sp[param], href: (n: number) => urlPagina("/vencimientos", sp, n, param) });
   const festivos = await obtenerReglasCalculo();
   const empenos = await listarEmpenos();
   const activos = empenos
@@ -33,23 +41,26 @@ export default async function VencimientosPage() {
       />
 
       <div className="space-y-6">
-        <Grupo titulo="Vencidos" tono="danger" items={vencidos} vencido />
-        <Grupo titulo="Vencen esta semana (≤ 7 días)" tono="warning" items={semana} />
-        <Grupo titulo="Vencen este mes (8–30 días)" tono="info" items={mes} />
-        <Grupo titulo="Más adelante (+30 días)" tono="muted" items={despues} />
+        <Grupo titulo="Vencidos" tono="danger" items={vencidos} vencido {...g("pagVencidos")} />
+        <Grupo titulo="Vencen esta semana (≤ 7 días)" tono="warning" items={semana} {...g("pagSemana")} />
+        <Grupo titulo="Vencen este mes (8–30 días)" tono="info" items={mes} {...g("pagMes")} />
+        <Grupo titulo="Más adelante (+30 días)" tono="muted" items={despues} {...g("pagDespues")} />
       </div>
     </div>
   );
 }
 
 function Grupo({
-  titulo, tono, items, vencido,
+  titulo, tono, items, vencido, pag, href,
 }: {
   titulo: string;
   tono: "danger" | "warning" | "info" | "muted";
   items: { e: Awaited<ReturnType<typeof import("@/lib/db/repo").listarEmpenos>>[number]; calc: ReturnType<typeof calcularLiquidacion> }[];
   vencido?: boolean;
+  pag?: string;
+  href: (n: number) => string;
 }) {
+  const pg = paginar(items, pag);
   return (
     <Card>
       <CardHeader title={<span className="flex items-center gap-2">{titulo} <Badge tono={tono}>{items.length}</Badge></span>} />
@@ -70,7 +81,7 @@ function Grupo({
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {items.map(({ e, calc }) => (
+              {pg.items.map(({ e, calc }) => (
                 <tr key={e.id} className="hover:bg-surface-2">
                   <td className="px-5 py-3">
                     <Link href={`/empenos/${e.id}`} className="font-mono text-xs font-medium text-foreground hover:text-primary">{e.folio}</Link>
@@ -89,6 +100,7 @@ function Grupo({
               ))}
             </tbody>
           </table>
+          <Paginacion p={pg} unidad="empeño(s)" href={href} className="border-t border-border" />
         </div>
       )}
     </Card>

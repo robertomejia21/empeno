@@ -2,13 +2,16 @@ import { listarCompras, listarClientes, listarPrendas } from "@/lib/db/repo";
 import { crearCompra } from "@/lib/actions";
 import { formatMXN, formatFecha } from "@/lib/format";
 import { Card, CardHeader, PageHeader, Button, Field, SelectField, TextArea } from "@/components/ui";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
 const categorias = [
   "Joyería", "Electrónica", "Herramientas", "Relojes",
   "Vehículos", "Instrumentos", "Electrodomésticos", "Otro",
 ].map((c) => ({ value: c, label: c }));
 
-export default async function ComprasPage() {
+export default async function ComprasPage({ searchParams }: { searchParams: Promise<{ pag?: string }> }) {
+  const sp = await searchParams;
   const [compras, clientes, prendas] = await Promise.all([
     listarCompras(),
     listarClientes(),
@@ -16,6 +19,7 @@ export default async function ComprasPage() {
   ]);
 
   const total = compras.reduce((s, c) => s + c.monto, 0);
+  const pg = paginar(compras, sp.pag);
   const clienteDe = (id: string | null) =>
     id ? clientes.find((c) => c.id === id) : null;
   const prendaDe = (id: string) => prendas.find((p) => p.id === id);
@@ -72,7 +76,7 @@ export default async function ComprasPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {compras.map((c) => {
+                  {pg.items.map((c) => {
                     const cli = clienteDe(c.clienteId);
                     return (
                       <tr key={c.id} className="hover:bg-surface-2">
@@ -86,6 +90,7 @@ export default async function ComprasPage() {
                   })}
                 </tbody>
               </table>
+              <Paginacion p={pg} unidad="compra(s)" href={(n) => urlPagina("/compras", sp, n)} className="border-t border-border" />
             </div>
           )}
         </Card>

@@ -7,14 +7,18 @@ import { formatMXN, formatFecha } from "@/lib/format";
 import { Card, CardHeader, PageHeader, EmptyState, Badge, ResumenChips } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/actions-ui";
 import { CircleCheck, MessageCircle } from "lucide-react";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
-export default async function CobranzaPage() {
+export default async function CobranzaPage({ searchParams }: { searchParams: Promise<{ pag?: string }> }) {
+  const sp = await searchParams;
   const festivos = await obtenerReglasCalculo();
   const empenos = await listarEmpenos();
   const activos = empenos
     .filter((e) => e.estado === "activo" || e.estado === "refrendado")
     .map((e) => ({ e, calc: calcularLiquidacion(e, undefined, festivos) }))
     .sort((a, b) => a.calc.diasParaVencer - b.calc.diasParaVencer);
+  const pg = paginar(activos, sp.pag);
 
   const totalPorCobrar = activos.reduce((s, x) => s + x.calc.totalDesempeno, 0);
   const vencidas = activos.filter((x) => x.calc.vencido);
@@ -62,7 +66,7 @@ export default async function CobranzaPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {activos.map(({ e, calc }) => {
+                {pg.items.map(({ e, calc }) => {
                   const tel = e.cliente.telefono?.replace(/\D/g, "");
                   return (
                     <tr key={e.id} className="hover:bg-surface-2">
@@ -111,6 +115,7 @@ export default async function CobranzaPage() {
                 })}
               </tbody>
             </table>
+            <Paginacion p={pg} unidad="cuenta(s)" href={(n) => urlPagina("/cobranza", sp, n)} className="border-t border-border" />
           </div>
         )}
       </Card>

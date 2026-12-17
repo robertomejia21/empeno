@@ -9,6 +9,8 @@ import { formatMXN, formatFecha } from "@/lib/format";
 import { Card, CardHeader, PageHeader, Badge, EmptyState, SearchForm, ResumenChips, VolverLink } from "@/components/ui";
 import { coincideTexto } from "@/lib/buscar";
 import { Ban, Clock, PackageX, ThumbsDown, ThumbsUp, Trophy } from "lucide-react";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
 const TONO_TIPO: Record<TipoCliente, "success" | "muted" | "warning" | "danger" | "info"> = {
   A: "success",
@@ -36,9 +38,10 @@ const campoCls =
 export default async function ClientesDestacadosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; tipo?: string }>;
+  searchParams: Promise<{ q?: string; tipo?: string; pag?: string }>;
 }) {
-  const { q, tipo } = await searchParams;
+  const params = await searchParams;
+  const { q, tipo } = params;
   const [clientes, empenos, pagos, reglas, ajustes, usuario] = await Promise.all([
     listarClientes(),
     listarEmpenos(),
@@ -65,6 +68,7 @@ export default async function ClientesDestacadosPage({
       (!tipo || c.tipo === tipo) &&
       (!t || coincideTexto([c.cliente.nombre, c.cliente.apellidoPaterno, c.cliente.apellidoMaterno, c.cliente.telefono], t))
   );
+  const pg = paginar(lista, params.pag);
 
   return (
     <div>
@@ -210,7 +214,7 @@ export default async function ClientesDestacadosPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {lista.map((c) => (
+                {pg.items.map((c) => (
                   <tr key={c.cliente.id} className="align-top hover:bg-surface-2">
                     <td className="px-5 py-3 text-muted tabular-nums">{cal.indexOf(c) + 1}</td>
                     <td className="px-5 py-3">
@@ -237,6 +241,7 @@ export default async function ClientesDestacadosPage({
                 ))}
               </tbody>
             </table>
+            <Paginacion p={pg} unidad="cliente(s)" href={(n) => urlPagina("/clientes/destacados", params, n)} className="border-t border-border" />
           </div>
         )}
         <p className="border-t border-border px-5 py-3 text-xs text-muted">

@@ -54,7 +54,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-const POR_PAGINA = 15;
+const POR_PAGINA = 20;
 
 const inputCls =
   "w-full rounded-lg border border-border bg-surface-2 px-2.5 py-2 text-sm outline-none transition focus:border-primary-2 focus:bg-surface focus:ring-2 focus:ring-primary-2/20";

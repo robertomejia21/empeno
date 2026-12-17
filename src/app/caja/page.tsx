@@ -4,6 +4,8 @@ import { formatMXN, formatFechaHora, hoyISO } from "@/lib/format";
 import { Card, CardHeader, PageHeader, Button, Field, SelectField } from "@/components/ui";
 import { TipoMovBadge } from "@/components/badges-caja";
 import { FileText } from "lucide-react";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
 const tiposManual = [
   { value: "gasto", label: "Gasto" },
@@ -14,10 +16,12 @@ const tiposManual = [
   { value: "abono", label: "Abono" },
 ];
 
-export default async function CajaPage() {
+export default async function CajaPage({ searchParams }: { searchParams: Promise<{ pag?: string }> }) {
+  const sp = await searchParams;
   const movimientos = await listarMovimientos();
   const hoy = hoyISO();
   const delDia = movimientos.filter((m) => m.fecha.slice(0, 10) === hoy);
+  const pg = paginar(delDia, sp.pag);
 
   const entradasDia = delDia.filter((m) => m.esEntrada).reduce((s, m) => s + m.monto, 0);
   const salidasDia = delDia.filter((m) => !m.esEntrada).reduce((s, m) => s + m.monto, 0);
@@ -57,7 +61,7 @@ export default async function CajaPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {delDia.map((m) => (
+                  {pg.items.map((m) => (
                     <tr key={m.id} className="hover:bg-surface-2">
                       <td className="whitespace-nowrap px-5 py-3 text-muted">
                         {formatFechaHora(m.fecha).split(" ").slice(-2).join(" ")}
@@ -87,6 +91,7 @@ export default async function CajaPage() {
                   ))}
                 </tbody>
               </table>
+              <Paginacion p={pg} unidad="movimiento(s)" href={(n) => urlPagina("/caja", sp, n)} className="border-t border-border" />
             </div>
           )}
         </Card>

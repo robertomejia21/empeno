@@ -5,6 +5,8 @@ import { formatMXN, formatFecha } from "@/lib/format";
 import { Card, PageHeader, LinkButton, EmptyState, SearchForm, ResumenChips } from "@/components/ui";
 import { estadoEmpenoBadge } from "@/components/badges";
 import { coincideTexto } from "@/lib/buscar";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
 const pastillaCls = (activa: boolean) =>
   `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
@@ -16,10 +18,11 @@ const pastillaCls = (activa: boolean) =>
 export default async function EmpenosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; cat?: string }>;
+  searchParams: Promise<{ q?: string; cat?: string; pag?: string }>;
 }) {
   const festivos = await obtenerReglasCalculo();
-  const { q, cat } = await searchParams;
+  const sp = await searchParams;
+  const { q, cat } = sp;
   const todos = await listarEmpenos();
   const t = (q ?? "").trim();
   const tDigits = t.replace(/\D/g, "");
@@ -36,6 +39,7 @@ export default async function EmpenosPage({
       })
     : todos;
   const empenos = cat ? porTexto.filter((e) => e.prenda.categoria === cat) : porTexto;
+  const pg = paginar(empenos, sp.pag);
 
   // Categorías presentes, con su conteo (sobre el resultado de la búsqueda)
   const conteoPorCategoria = new Map<string, number>();
@@ -126,7 +130,7 @@ export default async function EmpenosPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {empenos.map((e) => {
+                {pg.items.map((e) => {
                   const activo = e.estado === "activo" || e.estado === "refrendado";
                   const calc = calcularLiquidacion(e, undefined, festivos);
                   const estado = activo && calc.vencido ? "vencido" : e.estado;
@@ -155,6 +159,7 @@ export default async function EmpenosPage({
                 })}
               </tbody>
             </table>
+            <Paginacion p={pg} unidad="empeño(s)" href={(n) => urlPagina("/empenos", sp, n)} className="border-t border-border" />
           </div>
         )}
       </Card>

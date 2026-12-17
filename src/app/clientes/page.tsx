@@ -3,13 +3,16 @@ import { listarClientes, listarEmpenos } from "@/lib/db/repo";
 import { formatFecha } from "@/lib/format";
 import { Card, PageHeader, LinkButton, EmptyState, SearchForm, ResumenChips } from "@/components/ui";
 import { coincideTexto, coincideTelefono } from "@/lib/buscar";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
 export default async function ClientesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; pag?: string }>;
 }) {
-  const { q } = await searchParams;
+  const sp = await searchParams;
+  const { q } = sp;
   const [todos, empenos] = await Promise.all([listarClientes(), listarEmpenos()]);
   const conActivo = new Set(
     empenos.filter((e) => e.estado === "activo" || e.estado === "refrendado").map((e) => e.clienteId)
@@ -23,6 +26,7 @@ export default async function ClientesPage({
           coincideTelefono(c.telefono, t)
       )
     : todos;
+  const pg = paginar(clientes, sp.pag);
 
   return (
     <div>
@@ -68,7 +72,7 @@ export default async function ClientesPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {clientes.map((c) => (
+                {pg.items.map((c) => (
                   <tr key={c.id} className="hover:bg-surface-2">
                     <td className="px-5 py-3">
                       <Link
@@ -90,6 +94,7 @@ export default async function ClientesPage({
                 ))}
               </tbody>
             </table>
+            <Paginacion p={pg} unidad="cliente(s)" href={(n) => urlPagina("/clientes", sp, n)} className="border-t border-border" />
           </div>
         )}
       </Card>

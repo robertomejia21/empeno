@@ -6,12 +6,16 @@ import { formatFechaHora } from "@/lib/format";
 import { Card, CardHeader, PageHeader, Badge, EmptyState } from "@/components/ui";
 import type { RolUsuario } from "@/lib/types";
 import { Download } from "lucide-react";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
-export default async function BitacoraPage() {
+export default async function BitacoraPage({ searchParams }: { searchParams: Promise<{ pag?: string }> }) {
+  const sp = await searchParams;
   const actual = await getUsuarioActual();
   if (!actual || !["admin", "gerente", "invitado"].includes(actual.rol)) redirect("/");
 
   const eventos = await listarBitacora(200);
+  const pg = paginar(eventos, sp.pag);
 
   return (
     <div>
@@ -47,7 +51,7 @@ export default async function BitacoraPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {eventos.map((e) => (
+                {pg.items.map((e) => (
                   <tr key={e.id} className="hover:bg-surface-2">
                     <td className="whitespace-nowrap px-5 py-3 text-muted">{formatFechaHora(e.fecha)}</td>
                     <td className="whitespace-nowrap px-5 py-3">
@@ -67,6 +71,7 @@ export default async function BitacoraPage() {
                 ))}
               </tbody>
             </table>
+            <Paginacion p={pg} unidad="evento(s)" href={(n) => urlPagina("/bitacora", sp, n)} className="border-t border-border" />
           </div>
         )}
       </Card>

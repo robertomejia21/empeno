@@ -8,12 +8,16 @@ import { ConfirmSubmit } from "@/components/actions-ui";
 import type { RolUsuario } from "@/lib/types";
 import { TriangleAlert } from "lucide-react";
 import { EditarUsuario } from "./EditarUsuario";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
-export default async function UsuariosPage() {
+export default async function UsuariosPage({ searchParams }: { searchParams: Promise<{ pag?: string }> }) {
+  const sp = await searchParams;
   const actual = await getUsuarioActual();
   if (!actual || actual.rol !== "admin") redirect("/");
 
   const usuarios = await listarUsuarios();
+  const pg = paginar(usuarios, sp.pag);
 
   return (
     <div>
@@ -58,7 +62,7 @@ export default async function UsuariosPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {usuarios.map((u) => (
+                  {pg.items.map((u) => (
                     <tr key={u.id} className="hover:bg-surface-2">
                       <td className="px-5 py-3 font-medium text-foreground">{u.nombre}</td>
                       <td className="px-5 py-3 text-muted">{u.email}</td>
@@ -90,6 +94,7 @@ export default async function UsuariosPage() {
                   ))}
                 </tbody>
               </table>
+              <Paginacion p={pg} unidad="usuario(s)" href={(n) => urlPagina("/usuarios", sp, n)} className="border-t border-border" />
             </div>
           )}
         </Card>

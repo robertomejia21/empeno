@@ -8,13 +8,15 @@ import { formatMXN, formatFecha } from "@/lib/format";
 import { Card, CardHeader, PageHeader, ResumenChips, EmptyState } from "@/components/ui";
 import { SelectorPeriodo } from "@/components/SelectorPeriodo";
 import { Landmark, ShieldAlert } from "lucide-react";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
 const TIPO: Record<string, string> = { refrendo: "Refrendo", abono: "Abono", desempeno: "Desempeño" };
 
 export default async function ContabilidadPage({
   searchParams,
 }: {
-  searchParams: Promise<{ desde?: string; hasta?: string; isr?: string }>;
+  searchParams: Promise<{ desde?: string; hasta?: string; isr?: string; pag?: string; pagVentas?: string; pagGastos?: string }>;
 }) {
   const actual = await getUsuarioActual();
   if (!actual || !puedeAcceder(actual.rol, "/contabilidad")) redirect("/");
@@ -26,6 +28,10 @@ export default async function ContabilidadPage({
   if (desde > hasta) [desde, hasta] = [mes.desde, mes.hasta];
   const isr = leerIsr(sp.isr);
   const r = await obtenerEstadoCuentaFiscal(desde, hasta, isr);
+  const pgCobros = paginar(r.cobros.detalle, sp.pag);
+  const pgVentas = paginar(r.ventas.detalle, sp.pagVentas);
+  const pgGastos = paginar(r.gastos.detalle, sp.pagGastos);
+  const url = (n: number, param: string) => urlPagina("/contabilidad", sp, n, param);
 
   return (
     <div>
@@ -138,7 +144,7 @@ export default async function ContabilidadPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {r.cobros.detalle.map((c, i) => (
+                {pgCobros.items.map((c, i) => (
                   <tr key={i}>
                     <td className="whitespace-nowrap px-5 py-2.5">{formatFecha(c.fecha)}</td>
                     <td className="whitespace-nowrap px-5 py-2.5 font-medium">{c.folio}</td>
@@ -151,6 +157,7 @@ export default async function ContabilidadPage({
                 ))}
               </tbody>
             </table>
+            <Paginacion p={pgCobros} unidad="cobro(s)" href={(n) => url(n, "pag")} className="border-t border-border" />
           </div>
         )}
       </Card>
@@ -163,7 +170,7 @@ export default async function ContabilidadPage({
               <EmptyState titulo="Sin ventas en el periodo" />
             ) : (
               <ul className="divide-y divide-border/60 text-sm">
-                {r.ventas.detalle.map((v) => (
+                {pgVentas.items.map((v) => (
                   <li key={v.folio} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
                     <span className="min-w-0">
                       <span className="font-medium">{v.folio}</span> · {v.descripcion}
@@ -177,6 +184,7 @@ export default async function ContabilidadPage({
                 ))}
               </ul>
             )}
+            <Paginacion p={pgVentas} unidad="venta(s)" href={(n) => url(n, "pagVentas")} className="border-t border-border" />
           </Card>
           <Card>
             <CardHeader title="Detalle de gastos" subtitle="Salidas de caja registradas como gasto" />
@@ -184,7 +192,7 @@ export default async function ContabilidadPage({
               <EmptyState titulo="Sin gastos en el periodo" />
             ) : (
               <ul className="divide-y divide-border/60 text-sm">
-                {r.gastos.detalle.map((g, i) => (
+                {pgGastos.items.map((g, i) => (
                   <li key={i} className="flex items-center justify-between gap-2 px-5 py-2.5">
                     <span>
                       {g.concepto}
@@ -195,6 +203,7 @@ export default async function ContabilidadPage({
                 ))}
               </ul>
             )}
+            <Paginacion p={pgGastos} unidad="gasto(s)" href={(n) => url(n, "pagGastos")} className="border-t border-border" />
           </Card>
         </div>
       )}

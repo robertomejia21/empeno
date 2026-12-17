@@ -1,10 +1,17 @@
+"use client";
+
+import { useState } from "react";
 import { crearProductoInteres, actualizarProductoInteres, eliminarProductoInteres } from "@/lib/actions";
 import { Card, CardHeader } from "@/components/ui";
 import type { ProductoInteres } from "@/lib/types";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar } from "@/lib/paginar";
 
 const inputCls = "rounded-lg border border-border bg-surface px-2 py-1.5 text-sm";
 
 export function ProductosInteresConfig({ productos }: { productos: ProductoInteres[] }) {
+  const [pag, setPag] = useState(1);
+  const pg = paginar(productos, pag);
   return (
     <Card className="mt-6">
       <CardHeader title="Productos de interés (catálogo)" subtitle="Tasas por departamento/modalidad — se usan en el asistente" />
@@ -28,7 +35,7 @@ export function ProductosInteresConfig({ productos }: { productos: ProductoInter
             </tr>
           </thead>
           <tbody>
-            {productos.map((p) => (
+            {pg.items.map((p) => (
               <tr key={p.id} className="border-b border-border/60">
                 <td className="py-2 font-medium text-foreground">{p.nombre}</td>
                 <td className="py-2 text-muted">{p.modalidad ?? "—"}</td>
@@ -54,6 +61,7 @@ export function ProductosInteresConfig({ productos }: { productos: ProductoInter
           </tbody>
         </table>
       </div>
+      <Paginacion p={pg} unidad="producto(s)" onPagina={setPag} />
 
       <form action={crearProductoInteres} className="m-5 grid gap-2 rounded-xl border border-border bg-surface-2/50 p-4 sm:grid-cols-3 lg:grid-cols-7">
         <input name="nombre" placeholder="Producto (VEHÍCULOS)" required className={inputCls} />

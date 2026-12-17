@@ -8,9 +8,13 @@ import { rastreoHabilitado } from "@/lib/gpsRastreo";
 import { formatMXN, formatFecha } from "@/lib/format";
 import { Card, CardHeader, PageHeader, Badge } from "@/components/ui";
 import { GpsModalidades } from "@/components/GpsModalidades";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
-export default async function GpsPage({ searchParams }: { searchParams: Promise<{ modalidad?: string }> }) {
-  const { modalidad } = await searchParams;
+export default async function GpsPage({ searchParams }: { searchParams: Promise<{ modalidad?: string; pag?: string; pagGps?: string; pagResguardo?: string }> }) {
+  const sp = await searchParams;
+  const { modalidad } = sp;
+  const href = (param: string) => (n: number) => urlPagina("/gps", sp, n, param);
   const filtro = modalidad === "gps" || modalidad === "resguardo" ? modalidad : null;
   const festivos = await obtenerReglasCalculo();
   const empenos = await listarEmpenos();
@@ -51,11 +55,13 @@ export default async function GpsPage({ searchParams }: { searchParams: Promise<
           empenos={filtro === "gps" ? porGps : porResguardo}
           festivos={festivos}
           otra={filtro === "gps" ? "resguardo" : "gps"}
+          pag={sp.pag}
+          href={href("pag")}
         />
       ) : (
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          <ListaVehiculos titulo="Con GPS" icono={Satellite} empenos={porGps} festivos={festivos} />
-          <ListaVehiculos titulo="En resguardo" icono={Warehouse} empenos={porResguardo} festivos={festivos} />
+          <ListaVehiculos titulo="Con GPS" icono={Satellite} empenos={porGps} festivos={festivos} pag={sp.pagGps} href={href("pagGps")} />
+          <ListaVehiculos titulo="En resguardo" icono={Warehouse} empenos={porResguardo} festivos={festivos} pag={sp.pagResguardo} href={href("pagResguardo")} />
         </div>
       )}
     </div>
@@ -67,11 +73,17 @@ function ListaVehiculos({
   icono: Icono,
   empenos,
   festivos,
+  pag,
+  href,
 }: {
   titulo: string;
   festivos: import("@/lib/ajustesBase").ReglasCalculo;
   icono: LucideIcon;
-  empenos: Awaited<ReturnType<typeof listarEmpenos>> }) {
+  empenos: Awaited<ReturnType<typeof listarEmpenos>>;
+  pag?: string;
+  href: (n: number) => string;
+}) {
+  const pg = paginar(empenos, pag);
   return (
     <Card>
       <CardHeader
@@ -84,7 +96,7 @@ function ListaVehiculos({
         <p className="px-5 py-8 text-center text-sm text-muted">Sin vehículos en esta modalidad.</p>
       ) : (
         <ul className="divide-y divide-border">
-          {empenos.map((e) => {
+          {pg.items.map((e) => {
             const calc = calcularLiquidacion(e, undefined, festivos);
             return (
               <li key={e.id}>
@@ -108,6 +120,7 @@ function ListaVehiculos({
           })}
         </ul>
       )}
+      <Paginacion p={pg} unidad="vehículo(s)" href={href} className="border-t border-border" />
     </Card>
   );
 }
@@ -119,14 +132,19 @@ function TablaUnidades({
   empenos,
   festivos,
   otra,
+  pag,
+  href,
 }: {
   titulo: string;
   icono: LucideIcon;
   empenos: Awaited<ReturnType<typeof listarEmpenos>>;
   festivos: import("@/lib/ajustesBase").ReglasCalculo;
   otra: "gps" | "resguardo";
+  pag?: string;
+  href: (n: number) => string;
 }) {
   const filas = empenos.map((e) => ({ e, calc: calcularLiquidacion(e, undefined, festivos) }));
+  const pg = paginar(filas, pag);
   const totalPrestado = filas.reduce((s, x) => s + x.e.montoPrestado, 0);
   const totalLiquidar = filas.reduce((s, x) => s + x.calc.totalDesempeno, 0);
   return (
@@ -167,7 +185,7 @@ function TablaUnidades({
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filas.map(({ e, calc }) => (
+              {pg.items.map(({ e, calc }) => (
                 <tr key={e.id} className="transition hover:bg-surface-2">
                   <td className="px-4 py-2.5 font-medium sm:px-5">
                     <Link href={`/empenos/${e.id}`} className="text-primary hover:underline">{e.folio}</Link>
@@ -204,6 +222,7 @@ function TablaUnidades({
               ))}
             </tbody>
           </table>
+          <Paginacion p={pg} unidad="vehículo(s)" href={href} className="border-t border-border" />
         </div>
       )}
     </Card>

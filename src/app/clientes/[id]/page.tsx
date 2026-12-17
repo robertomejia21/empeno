@@ -11,13 +11,15 @@ import { marcarNoRecomendado, quitarNoRecomendado } from "@/lib/actions";
 import { getUsuarioActual } from "@/lib/session";
 import { ConfirmSubmit } from "@/components/actions-ui";
 import { Ban, FileText, Pencil, Plus, Receipt, TriangleAlert } from "lucide-react";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
 export default async function ClienteDetalle({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ desde?: string; hasta?: string }>;
+  searchParams: Promise<{ desde?: string; hasta?: string; pagEmpenos?: string; pagPagos?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -45,6 +47,8 @@ export default async function ClienteDetalle({
   // Filtro de periodo: empeños por fecha de alta, pagos por fecha de pago.
   const empenos = empenosCliente.filter((e) => enPeriodo(e.creadoEn));
   const pagos = pagosAll.filter((p) => enPeriodo(p.fecha));
+  const pgEmpenos = paginar(empenos, sp.pagEmpenos);
+  const pgPagos = paginar(pagos, sp.pagPagos);
   const totalAbonado = pagos.reduce((s, p) => s + p.total, 0);
   const sumaTipo = (t: string) => pagos.filter((p) => p.tipo === t).reduce((s, p) => s + p.total, 0);
   const cuentaTipo = (t: string) => pagos.filter((p) => p.tipo === t).length;
@@ -203,8 +207,9 @@ export default async function ClienteDetalle({
             {filtrando ? "Sin empeños en el periodo elegido." : "Este cliente no tiene empeños registrados."}
           </p>
         ) : (
+          <>
           <ul className="divide-y divide-border">
-            {empenos.map((e) => (
+            {pgEmpenos.items.map((e) => (
               <li key={e.id}>
                 <Link
                   href={`/empenos/${e.id}`}
@@ -223,6 +228,13 @@ export default async function ClienteDetalle({
               </li>
             ))}
           </ul>
+          <Paginacion
+            p={pgEmpenos}
+            unidad="empeño(s)"
+            href={(n) => urlPagina(`/clientes/${id}`, sp, n, "pagEmpenos")}
+            className="border-t border-border"
+          />
+          </>
         )}
       </Card>
 
@@ -250,7 +262,7 @@ export default async function ClienteDetalle({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {pagos.map((p) => (
+                {pgPagos.items.map((p) => (
                   <tr key={p.id} className="hover:bg-surface-2">
                     <td className="px-5 py-3 font-mono text-xs text-muted">
                       #{p.reciboNo}{p.tipo === "refrendo" || p.tipo === "abono" ? ` · Ref. ${p.refrendoNo}` : ""}
@@ -276,6 +288,12 @@ export default async function ClienteDetalle({
                 ))}
               </tbody>
             </table>
+            <Paginacion
+              p={pgPagos}
+              unidad="pago(s)"
+              href={(n) => urlPagina(`/clientes/${id}`, sp, n, "pagPagos")}
+              className="border-t border-border"
+            />
           </div>
         )}
       </Card>

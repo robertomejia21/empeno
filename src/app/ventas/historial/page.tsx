@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 
 export const metadata = { title: "Historial de ventas" };
 
-const POR_PAGINA = 15;
+const POR_PAGINA = 20;
 
 type Params = { q?: string; desde?: string; hasta?: string; pag?: string };
 

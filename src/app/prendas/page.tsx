@@ -5,18 +5,22 @@ import { formatMXN } from "@/lib/format";
 import { Card, PageHeader, LinkButton, EmptyState, Badge, SearchForm, ResumenChips } from "@/components/ui";
 import { estadoPrendaBadge } from "@/components/badges";
 import { coincideTexto } from "@/lib/buscar";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar, urlPagina } from "@/lib/paginar";
 
 export default async function PrendasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; pag?: string }>;
 }) {
-  const { q } = await searchParams;
+  const sp = await searchParams;
+  const { q } = sp;
   const todas = await listarPrendas();
   const t = (q ?? "").trim();
   const prendas = t
     ? todas.filter((p) => coincideTexto([p.folio, p.descripcion, p.marca, p.submarca, p.modelo, p.serie, p.categoria, p.placas], t))
     : todas;
+  const pg = paginar(prendas, sp.pag);
 
   return (
     <div>
@@ -63,7 +67,7 @@ export default async function PrendasPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {prendas.map((p) => (
+                {pg.items.map((p) => (
                   <tr key={p.id} className="transition hover:bg-surface-2/60">
                     <td className="px-5 py-3 font-mono text-xs text-muted">
                       <Link href={`/prendas/${p.id}`} className="hover:text-primary">{p.folio}</Link>
@@ -105,6 +109,7 @@ export default async function PrendasPage({
                 ))}
               </tbody>
             </table>
+            <Paginacion p={pg} unidad="artículo(s)" href={(n) => urlPagina("/prendas", sp, n)} className="border-t border-border" />
           </div>
         )}
       </Card>

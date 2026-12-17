@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Paginacion } from "@/components/Paginacion";
+import { paginar } from "@/lib/paginar";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { crearCotizacion, marcarResultadoCotizacion, analizarVehiculo, subirDocumentoCotizacion, solicitarAvaluoMecanico } from "@/lib/actions";
@@ -379,6 +381,8 @@ function TablaReporte({
   onResultado: (id: string, si: boolean, motivo: string | null) => void;
 }) {
   const totalOfrecido = useMemo(() => filas.reduce((s, c) => s + c.prestamoOfrecido, 0), [filas]);
+  const [pag, setPag] = useState(1);
+  const pg = paginar(filas, pag);
   return (
     <Card>
       <CardHeader title={<span className="inline-flex items-center gap-2"><Icono className="h-5 w-5 text-primary" aria-hidden /> {titulo}</span>} subtitle={`${filas.length} cotización(es) · ofrecido ${formatMXN(totalOfrecido)}`} />
@@ -400,11 +404,12 @@ function TablaReporte({
               </tr>
             </thead>
             <tbody>
-              {filas.map((c) => (
+              {pg.items.map((c) => (
                 <FilaCot key={c.id} c={c} onResultado={onResultado} />
               ))}
             </tbody>
           </table>
+          <Paginacion p={pg} unidad="cotización(es)" onPagina={setPag} className="border-t border-border" />
         </div>
       )}
     </Card>
